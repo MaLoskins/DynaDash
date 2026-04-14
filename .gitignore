@@ -67,3 +67,5 @@ logs/
 .coverage
 htmlcov/
 .pytest_cache/
+versions/
+uploads/

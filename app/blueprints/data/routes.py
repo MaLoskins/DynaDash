@@ -1,379 +1,203 @@
-from flask import render_template, redirect, url_for, flash, request, jsonify, current_app, g, send_file
-from flask_login import login_required, current_user
-from flask_socketio import emit
-from . import data
-from .forms import UploadDatasetForm, ShareDatasetForm
-from ...models import db, Dataset, Share, User
-from ...services.data_processor import DataProcessor
-from ... import cache
 import os
 
-# Initialize the data processor service
-data_processor = DataProcessor()
+from flask import (flash, jsonify, redirect, render_template, request, send_file, url_for)
+from flask_login import current_user, login_required
+from sqlalchemy.orm import joinedload
+
+from ... import cache
+from ...models import Dataset, Share, User, db
+from ...services.data_processor import DataProcessor
+from ...utils import dataset_access_required, user_cache_key
+from . import data
+from .forms import ShareDatasetForm, UploadDatasetForm
+
+processor = DataProcessor()
+
 
 @data.route('/')
 @login_required
 def index():
-    """Display the user's datasets."""
-    # Get user's datasets
-    user_datasets = Dataset.query.filter_by(user_id=current_user.id).order_by(Dataset.uploaded_at.desc()).all()
-    
-    # Get datasets shared with the user
-    shared_datasets = db.session.query(Dataset).\
-        select_from(Share).\
-        join(Dataset, Share.object_id == Dataset.id).\
-        filter(
-            Share.target_id == current_user.id,
-            Share.object_type == 'dataset'
-        ).order_by(Dataset.uploaded_at.desc()).all()
-    
-    # Get public datasets (excluding user's own and already shared)
-    user_dataset_ids = [ds.id for ds in user_datasets]
-    shared_dataset_ids = [ds.id for ds in shared_datasets]
-    public_datasets = Dataset.query.filter(
-        Dataset.is_public == True,
-        Dataset.user_id != current_user.id,
-        ~Dataset.id.in_(shared_dataset_ids)
-    ).order_by(Dataset.uploaded_at.desc()).all()
-    
-    return render_template(
-        'data/index.html',
-        title='My Datasets',
-        user_datasets=user_datasets,
-        shared_datasets=shared_datasets,
-        public_datasets=public_datasets
-    )
+    own = (Dataset.query.filter_by(user_id=current_user.id)
+           .order_by(Dataset.uploaded_at.desc()).all())
+
+    shared = (db.session.query(Dataset)
+              .join(Share, Share.object_id == Dataset.id)
+              .options(joinedload(Dataset.owner))
+              .filter(Share.target_id == current_user.id, Share.object_type == 'dataset')
+              .order_by(Dataset.uploaded_at.desc()).all())
+
+    shared_ids = {d.id for d in shared}
+    public = (Dataset.query
+              .options(joinedload(Dataset.owner))
+              .filter(Dataset.is_public.is_(True), Dataset.user_id != current_user.id)
+              .filter(~Dataset.id.in_(shared_ids) if shared_ids else True)
+              .order_by(Dataset.uploaded_at.desc()).all())
+
+    return render_template('data/index.html', title='My Datasets',
+                           user_datasets=own, shared_datasets=shared, public_datasets=public)
+
 
 @data.route('/upload', methods=['GET', 'POST'])
 @login_required
 def upload():
-    """Handle dataset upload."""
     form = UploadDatasetForm()
     if form.validate_on_submit():
         try:
-            # Process the uploaded file
-            dataset = data_processor.process(
-                form.file.data,
-                current_user.id,
-                form.is_public.data
-            )
-            
-            flash('Dataset uploaded successfully!', 'success')
-            return redirect(url_for('data.view', id=dataset.id))
-        
-        except Exception as e:
-            flash(f'Error uploading dataset: {str(e)}', 'danger')
-    
+            ds = processor.process(form.file.data, current_user.id,
+                                   form.is_public.data, current_user.id)
+            flash('Dataset uploaded successfully.', 'success')
+            return redirect(url_for('data.view', id=ds.id))
+        except Exception as exc:
+            flash(f'Upload failed: {exc}', 'danger')
     return render_template('data/upload.html', title='Upload Dataset', form=form)
+
 
 @data.route('/view/<int:id>')
 @login_required
-def view(id):
-    """View a dataset."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user has access to this dataset
-    if dataset.user_id != current_user.id and not dataset.is_public:
-        # Check if the dataset is shared with the user
-        share = Share.query.filter_by(
-            object_type='dataset',
-            object_id=dataset.id,
-            target_id=current_user.id
-        ).first()
-        
-        if not share:
-            flash('You do not have permission to view this dataset.', 'danger')
-            return redirect(url_for('data.index'))
-    
-    # Get dataset preview
+@dataset_access_required()
+def view(id, dataset):
     try:
-        preview = data_processor.get_preview(dataset.id)
-    except Exception as e:
-        preview = f'<div class="alert alert-danger">Error loading preview: {str(e)}</div>'
-    
-    # Get visualisations for this dataset
+        preview = processor.get_preview(dataset.id)
+    except Exception as exc:
+        preview = f'<div class="alert alert-danger">Could not load preview: {exc}</div>'
     visualisations = dataset.visualisations.order_by(db.desc('created_at')).all()
-    
-    return render_template(
-        'data/view.html',
-        title=dataset.original_filename,
-        dataset=dataset,
-        preview=preview,
-        visualisations=visualisations
-    )
+    return render_template('data/view.html', title=dataset.original_filename,
+                           dataset=dataset, preview=preview, visualisations=visualisations)
+
 
 @data.route('/share/<int:id>', methods=['GET', 'POST'])
 @login_required
-def share(id):
-    """Share a dataset with other users."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user owns this dataset
-    if dataset.user_id != current_user.id:
-        flash('You can only share datasets that you own.', 'danger')
-        return redirect(url_for('data.index'))
-    
+@dataset_access_required(owner_only=True)
+def share(id, dataset):
     form = ShareDatasetForm()
-    
-    # Get all users except the current user for the form choices
-    users = User.query.filter(User.id != current_user.id).all()
-    form.user_id.choices = [(user.id, user.name) for user in users]
-    
+    already = {s.target_id for s in Share.query.filter_by(
+        owner_id=current_user.id, object_type='dataset', object_id=dataset.id).all()}
+    options = (User.query.filter(User.id != current_user.id, ~User.id.in_(already) if already else True)
+               .order_by(User.name).all())
+    form.user_id.choices = [(u.id, f"{u.name} ({u.email})") for u in options]
+
     if form.validate_on_submit():
-        user_id = form.user_id.data
-        
-        # Check if the share already exists
-        existing_share = Share.query.filter_by(
-            owner_id=current_user.id,
-            target_id=user_id,
-            object_type='dataset',
-            object_id=dataset.id
-        ).first()
-        
-        if existing_share:
-            flash('This dataset is already shared with this user.', 'warning')
-        else:
-            share = Share(
-                owner_id=current_user.id,
-                target_id=user_id,
-                object_type='dataset',
-                object_id=dataset.id
-            )
-            db.session.add(share)
+        s = Share(owner_id=current_user.id, target_id=form.user_id.data,
+                  object_type='dataset', object_id=dataset.id)
+        db.session.add(s)
+        try:
             db.session.commit()
-            flash('Dataset shared successfully!', 'success')
-        
+            flash('Dataset shared.', 'success')
+        except Exception:
+            db.session.rollback()
+            flash('Already shared with that user.', 'warning')
         return redirect(url_for('data.share', id=id))
-    
-    # Get all users this dataset is shared with
-    shared_with = User.query.join(
-    Share,  
-    User.id == Share.target_id  
-        ).filter(
-    Share.owner_id == current_user.id,  
-    Share.object_type == 'dataset',     
-    Share.object_id == dataset.id       
-        ).all()
-    
-    return render_template(
-        'data/share.html',
-        title=f'Share Dataset: {dataset.original_filename}',
-        dataset=dataset,
-        form=form,
-        shared_with=shared_with
-    )
+
+    shared_with = (User.query.join(Share, Share.target_id == User.id)
+                   .filter(Share.owner_id == current_user.id,
+                           Share.object_type == 'dataset', Share.object_id == dataset.id).all())
+    return render_template('data/share.html', title=f'Share: {dataset.original_filename}',
+                           dataset=dataset, form=form, shared_with=shared_with)
+
 
 @data.route('/unshare/<int:id>/<int:user_id>', methods=['POST'])
 @login_required
-def unshare(id, user_id):
-    """Remove sharing access for a user."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user owns this dataset
-    if dataset.user_id != current_user.id:
-        flash('You can only manage sharing for datasets that you own.', 'danger')
-        return redirect(url_for('data.index'))
-    
-    share = Share.query.filter_by(
-        owner_id=current_user.id,
-        target_id=user_id,
-        object_type='dataset',
-        object_id=dataset.id
-    ).first_or_404()
-    
-    db.session.delete(share)
+@dataset_access_required(owner_only=True)
+def unshare(id, user_id, dataset):
+    Share.query.filter_by(owner_id=current_user.id, target_id=user_id,
+                          object_type='dataset', object_id=dataset.id).delete()
     db.session.commit()
-    flash('Sharing access removed successfully!', 'success')
-    
+    flash('Access removed.', 'success')
     return redirect(url_for('data.share', id=id))
+
 
 @data.route('/toggle-public/<int:id>', methods=['POST'])
 @login_required
-def toggle_public(id):
-    """Toggle the public status of a dataset."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user owns this dataset
-    if dataset.user_id != current_user.id:
-        flash('You can only change visibility for datasets that you own.', 'danger')
-        return redirect(url_for('data.index'))
-    
+@dataset_access_required(owner_only=True)
+def toggle_public(id, dataset):
     dataset.is_public = not dataset.is_public
     db.session.commit()
-    
-    status = 'public' if dataset.is_public else 'private'
-    flash(f'Dataset is now {status}.', 'success')
-    
+    flash(f"Dataset is now {'public' if dataset.is_public else 'private'}.", 'success')
     return redirect(url_for('data.share', id=id))
+
 
 @data.route('/delete/<int:id>', methods=['POST'])
 @login_required
-def delete(id):
-    """Delete a dataset."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user owns this dataset
-    if dataset.user_id != current_user.id:
-        flash('You can only delete datasets that you own.', 'danger')
-        return redirect(url_for('data.index'))
-    
+@dataset_access_required(owner_only=True)
+def delete(id, dataset):
     try:
-        # Use the data processor to delete the dataset and its file
-        data_processor.delete_dataset(dataset.id)
-        flash('Dataset deleted successfully!', 'success')
-    except Exception as e:
-        flash(f'Error deleting dataset: {str(e)}', 'danger')
-    
+        processor.delete_dataset(dataset.id)
+        flash('Dataset deleted.', 'success')
+    except Exception as exc:
+        flash(f'Delete failed: {exc}', 'danger')
     return redirect(url_for('data.index'))
+
 
 @data.route('/download/<int:id>')
 @login_required
-def download(id):
-    """Download a dataset file."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user has access to this dataset
-    if dataset.user_id != current_user.id and not dataset.is_public:
-        # Check if the dataset is shared with the user
-        share = Share.query.filter_by(
-            object_type='dataset',
-            object_id=dataset.id,
-            target_id=current_user.id
-        ).first()
-        
-        if not share:
-            flash('You do not have permission to download this dataset.', 'danger')
-            return redirect(url_for('data.index'))
-    
-    # Check if the file exists
+@dataset_access_required()
+def download(id, dataset):
     if not os.path.exists(dataset.file_path):
         flash('Dataset file not found.', 'danger')
         return redirect(url_for('data.view', id=dataset.id))
-    
-    return send_file(
-        dataset.file_path,
-        as_attachment=True,
-        download_name=dataset.original_filename,
-        mimetype='text/csv' if dataset.file_type == 'csv' else 'application/json'
-    )
+    mime = 'text/csv' if dataset.file_type == 'csv' else 'application/json'
+    return send_file(dataset.file_path, as_attachment=True,
+                     download_name=dataset.original_filename, mimetype=mime)
 
-# API Routes
 
-@data.route('/api/v1/datasets', methods=['GET'])
+# ---------- API ----------
+
+def _dataset_dict(ds, with_owner=False):
+    d = {
+        'id': ds.id,
+        'filename': ds.original_filename,
+        'file_type': ds.file_type,
+        'n_rows': ds.n_rows,
+        'n_columns': ds.n_columns,
+        'is_public': ds.is_public,
+        'uploaded_at': ds.uploaded_at.isoformat(),
+    }
+    if with_owner:
+        d['owner'] = ds.owner.name if ds.owner else None
+    return d
+
+
+@data.route('/api/v1/datasets')
 @login_required
-@cache.cached(timeout=300)  # Cache this endpoint for 5 minutes
+@cache.cached(timeout=60, key_prefix=user_cache_key('api:datasets'))
 def api_get_datasets():
-    """API endpoint to get all datasets for the current user."""
-    datasets = Dataset.query.filter_by(user_id=current_user.id).order_by(Dataset.uploaded_at.desc()).all()
-    
-    result = []
-    for ds in datasets:
-        result.append({
-            'id': ds.id,
-            'filename': ds.original_filename,
-            'file_type': ds.file_type,
-            'n_rows': ds.n_rows,
-            'n_columns': ds.n_columns,
-            'is_public': ds.is_public,
-            'uploaded_at': ds.uploaded_at.isoformat()
-        })
-    
-    return jsonify(datasets=result)
+    rows = (Dataset.query.filter_by(user_id=current_user.id)
+            .order_by(Dataset.uploaded_at.desc()).all())
+    return jsonify(datasets=[_dataset_dict(d) for d in rows])
 
-@data.route('/api/v1/shared-datasets', methods=['GET'])
+
+@data.route('/api/v1/shared-datasets')
 @login_required
-@cache.cached(timeout=300)  # Cache this endpoint for 5 minutes
+@cache.cached(timeout=60, key_prefix=user_cache_key('api:shared-datasets'))
 def api_get_shared_datasets():
-    """API endpoint to get all datasets shared with the current user."""
-    shared_datasets = db.session.query(Dataset).\
-        select_from(Share).\
-        join(Dataset, Share.object_id == Dataset.id).\
-        filter(
-            Share.target_id == current_user.id,
-            Share.object_type == 'dataset'
-        ).order_by(Dataset.uploaded_at.desc()).all()
-    
-    result = []
-    for ds in shared_datasets:
-        owner = User.query.get(ds.user_id)
-        result.append({
-            'id': ds.id,
-            'filename': ds.original_filename,
-            'file_type': ds.file_type,
-            'n_rows': ds.n_rows,
-            'n_columns': ds.n_columns,
-            'is_public': ds.is_public,
-            'uploaded_at': ds.uploaded_at.isoformat(),
-            'owner': owner.name if owner else 'Unknown'
-        })
-    
-    return jsonify(datasets=result)
+    rows = (db.session.query(Dataset)
+            .join(Share, Share.object_id == Dataset.id)
+            .options(joinedload(Dataset.owner))
+            .filter(Share.target_id == current_user.id, Share.object_type == 'dataset')
+            .order_by(Dataset.uploaded_at.desc()).all())
+    return jsonify(datasets=[_dataset_dict(d, with_owner=True) for d in rows])
+
 
 @data.route('/api/v1/upload', methods=['POST'])
 @login_required
 def api_upload():
-    """API endpoint for dataset upload."""
-    if 'file' not in request.files:
-        return jsonify(error='No file part'), 400
-    
-    file = request.files['file']
-    if file.filename == '':
-        return jsonify(error='No selected file'), 400
-    
+    f = request.files.get('file')
+    if not f or not f.filename:
+        return jsonify(error='No file provided'), 400
     is_public = request.form.get('is_public', 'false').lower() == 'true'
-    
     try:
-        # Process the uploaded file
-        dataset = data_processor.process(
-            file,
-            current_user.id,
-            is_public,
-            current_user.id  # Use user ID as socket ID for progress updates
-        )
-        
-        return jsonify(
-            success=True,
-            dataset_id=dataset.id,
-            message='Dataset uploaded successfully!'
-        )
-    
-    except Exception as e:
-        return jsonify(error=f'Error uploading dataset: {str(e)}'), 500
+        ds = processor.process(f, current_user.id, is_public, current_user.id)
+        return jsonify(success=True, dataset_id=ds.id)
+    except Exception as exc:
+        return jsonify(error=str(exc)), 400
 
-@data.route('/api/v1/datasets/<int:id>', methods=['GET'])
+
+@data.route('/api/v1/datasets/<int:id>')
 @login_required
-def api_get_dataset(id):
-    """API endpoint to get a specific dataset."""
-    dataset = Dataset.query.get_or_404(id)
-    
-    # Check if the user has access to this dataset
-    if dataset.user_id != current_user.id and not dataset.is_public:
-        # Check if the dataset is shared with the user
-        share = Share.query.filter_by(
-            object_type='dataset',
-            object_id=dataset.id,
-            target_id=current_user.id
-        ).first()
-        
-        if not share:
-            return jsonify(error='You do not have permission to view this dataset.'), 403
-    
-    # Get dataset preview
+@dataset_access_required(api=True)
+def api_get_dataset(id, dataset):
     try:
-        preview_html = data_processor.get_preview(dataset.id)
-    except Exception as e:
-        preview_html = f'<div class="alert alert-danger">Error loading preview: {str(e)}</div>'
-    
-    owner = User.query.get(dataset.user_id)
-    
-    return jsonify(
-        id=dataset.id,
-        filename=dataset.original_filename,
-        file_type=dataset.file_type,
-        n_rows=dataset.n_rows,
-        n_columns=dataset.n_columns,
-        is_public=dataset.is_public,
-        uploaded_at=dataset.uploaded_at.isoformat(),
-        owner=owner.name if owner else 'Unknown',
-        preview_html=preview_html
-    )
+        preview_html = processor.get_preview(dataset.id)
+    except Exception as exc:
+        preview_html = f'<div class="alert alert-danger">{exc}</div>'
+    return jsonify(**_dataset_dict(dataset, with_owner=True), preview_html=preview_html)

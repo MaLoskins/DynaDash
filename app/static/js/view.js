@@ -1,25 +1,25 @@
-$(document).ready(function() {
-    // Delete confirmation modal
-    const deleteModal = $('#delete-modal');
+// Dataset view: delete confirmation + download.
+(function () {
+  'use strict';
 
-    $('#delete-btn').on('click', function() {
-        deleteModal.removeClass('hidden');
-    });
+  document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('delete-modal');
+    const open = document.getElementById('delete-btn');
+    const cancel = document.getElementById('cancel-delete');
 
-    $('#cancel-delete').on('click', function() {
-        deleteModal.addClass('hidden');
-    });
+    if (open && modal) open.addEventListener('click', () => modal.classList.remove('hidden'));
+    if (cancel && modal) cancel.addEventListener('click', () => modal.classList.add('hidden'));
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+    }
 
-    // Close modal when clicking outside the modal element
-    $(window).on('click', function(event) {
-        if (event.target === deleteModal[0]) {
-            deleteModal.addClass('hidden');
-        }
-    });
-
-    // Download dataset
-    $('#download-btn').on('click', function() {
-        const downloadUrl = $(this).data('download-url');
-        window.location.href = downloadUrl;
-    });
-});
+    const dl = document.getElementById('download-btn');
+    if (dl && dl.dataset.downloadUrl) {
+      dl.addEventListener('click', () => {
+        window.location.href = dl.dataset.downloadUrl;
+      });
+    }
+  });
+})();

@@ -1,31 +1,25 @@
-from flask_socketio import emit, join_room, leave_room
+from flask import current_app, request
 from flask_login import current_user
-from flask import request
+from flask_socketio import join_room
+
 from . import socketio
 
+
 @socketio.on('connect')
-def handle_connect():
-    """Handle client connection."""
+def _connect():
     if current_user.is_authenticated:
-        # Log connection
-        print(f"Client connected: {request.sid}")
+        current_app.logger.debug('Socket connected sid=%s user=%s', request.sid, current_user.id)
+
 
 @socketio.on('disconnect')
-def handle_disconnect():
-    """Handle client disconnection."""
-    print(f"Client disconnected: {request.sid}")
+def _disconnect():
+    current_app.logger.debug('Socket disconnected sid=%s', request.sid)
+
 
 @socketio.on('join')
-def handle_join(data):
-    """Handle join room event."""
-    if current_user.is_authenticated:
-        user_id = data.get('user_id')
-        
-        # Validate that the user_id matches the current user
-        if user_id and str(user_id) == str(current_user.id):
-            room = f"user_{user_id}"
-            join_room(room)
-            print(f"User {user_id} joined room: {room}")
-        else:
-            # Security check failed
-            print(f"Join room security check failed for user {current_user.id}")
+def _join(data):
+    if not current_user.is_authenticated:
+        return
+    user_id = (data or {}).get('user_id')
+    if user_id and str(user_id) == str(current_user.id):
+        join_room(f"user_{current_user.id}")

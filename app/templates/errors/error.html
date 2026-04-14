@@ -1,0 +1,12 @@
+{% extends "shared/base.html" %}
+
+{% block title %}{{ code }} {{ title }} — DynaDash{% endblock %}
+
+{% block content %}
+<div class="container-narrow page-wrap text-center">
+  <h1 style="font-size: 5rem; color: var(--primary); margin-bottom: var(--space-4);">{{ code }}</h1>
+  <h2>{{ title }}</h2>
+  <p class="text-muted mb-6">{{ message }}</p>
+  <a href="{{ url_for('visual.index') if current_user.is_authenticated else url_for('visual.welcome') }}" class="btn">Back to Home</a>
+</div>
+{% endblock %}

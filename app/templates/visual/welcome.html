@@ -1,69 +1,32 @@
 {% extends "shared/base.html" %}
-
-{% block styles %}
-  {{ super() }}
-  <style>
-    .group:hover h2 {
-      color: var(--magenta-primary) !important;
-    }
-  </style>
-{% endblock %}
+{% block title %}DynaDash — AI-generated dashboards{% endblock %}
 
 {% block content %}
-<div class="flex flex-col items-center justify-center min-h-screen text-center px-4 space-y-8 pt-12">
-    {# text-blue-600 is themed to magenta by main.css, including text-shadow effects #}
-    <h1 class="text-5xl font-extrabold text-blue-600">Say Hello to DynaDash!</h1>
-    
-    {# text-gray-700 is themed to text-secondary #}
-    <p class="text-lg text-gray-700 max-w-3xl">
-        Ever wished your data could tell its own story? With DynaDash, upload your private datasets and watch as Claude magically crafts eye-catching charts and insights. Curate your favourites, share them with friends, and explore data like never before—all in a flash!
-    </p>
+<section class="hero">
+  <h1>Your data, visualized by AI.</h1>
+  <p>Upload a CSV or JSON file — DynaDash builds an interactive dashboard in seconds using Claude.</p>
+  <div class="row" style="justify-content:center;margin-top:var(--space-6)">
+    <a href="{{ url_for('auth.register') }}" class="btn">Get started</a>
+    <a href="{{ url_for('auth.login') }}" class="btn btn-secondary">Sign in</a>
+  </div>
+</section>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl w-full mx-auto">
-    {% for feature in [
-      { 'icon': '🔐', 'title': 'Secure Login',       'desc': 'Sign in to keep your data safe and personal.' },
-      { 'icon': '📁', 'title': 'Easy Uploads',        'desc': 'Drag, drop or select CSV/JSON files in a snap.' },
-      { 'icon': '🤖', 'title': 'Automated Charts',    'desc': 'Let Claude whip up visuals while you grab a coffee.' },
-      { 'icon': '🔄', 'title': 'Live Updates',        'desc': 'Track processing in real time with Socket.IO.' },
-      { 'icon': '🤝', 'title': 'Share & Collaborate', 'desc': 'Pick datasets or charts and share with your crew.' },
-      { 'icon': '📱', 'title': 'Fully Responsive',    'desc': 'Looks great on any device, thanks to Tailwind CSS.' }
+<section class="container mb-8">
+  <div class="grid grid-3">
+    {% for f in [
+      {'icon':'fa-upload',      'title':'Easy uploads',   'desc':'Drop a CSV or JSON file — that\'s it.'},
+      {'icon':'fa-robot',       'title':'AI dashboards',  'desc':'Claude analyses the schema and generates a full interactive dashboard.'},
+      {'icon':'fa-bolt',        'title':'Live progress',  'desc':'Real-time status via Socket.IO while your dashboard is being built.'},
+      {'icon':'fa-share-alt',   'title':'Share',          'desc':'Share a dataset or dashboard with specific users, or make it public.'},
+      {'icon':'fa-lock',        'title':'Secure',         'desc':'Everything is scoped to your account. CSP-hardened iframe sandbox.'},
+      {'icon':'fa-mobile',      'title':'Responsive',     'desc':'Works on desktop, tablet, and mobile.'}
     ] %}
-        {# .bg-white is themed to var(--card-bg) #}
-        {# Replaced Tailwind ring and drop-shadow with main.css themed shadow-glow on hover #}
-        <div class="relative group
-                    bg-white rounded-2xl 
-                    transform hover:-translate-y-1
-                    transition-transform duration-300 
-                    ring-0 ring-offset-2 ring-offset-gray-900
-                    group-hover:ring-4
-                    group-hover:ring-[var(--magenta-glow-strong)]
-                    group-hover:ring-offset-2
-                    group-hover:ring-offset-gray-900"
-        >
-            <div class="overflow-hidden rounded-2xl">
-                <div class="h-32 flex items-center justify-center">
-                     {# group-hover:!text-pink-600 changed to group-hover:text-magenta-primary for consistency #}
-                    <h2 class="text-2xl font-semibold group-hover:text-magenta-primary transition-colors duration-200">
-                        {{ feature.icon }} {{ feature.title }}
-                    </h2>
-                </div>
-
-                <div
-                    class="absolute left-0 right-0 bottom-0
-                            opacity-0 group-hover:opacity-100
-                            transition-opacity duration-700 ease-in-out
-                            px-6 pb-4
-                            group-hover:delay-150
-                            shadow-inner"
-                >
-                    {# text-gray-300 is a light gray, suitable on dark card. Corresponds to text-text-color-muted or lighter. #}
-                    <p class="text-text-color-muted"> 
-                       {{ feature.desc }}
-                    </p>
-                </div>
-            </div>
-        </div>
-    {% endfor %}
+    <div class="feature-card">
+      <div class="icon" style="color:var(--primary)"><i class="fas {{ f.icon }}"></i></div>
+      <h3>{{ f.title }}</h3>
+      <p>{{ f.desc }}</p>
     </div>
-</div>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}

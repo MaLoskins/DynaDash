@@ -19,10 +19,14 @@ class Config:
     
     # Anthropic Claude API settings
     ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
-    print("Loaded key:", ANTHROPIC_API_KEY)
-    
+    ANTHROPIC_MODEL_NAME = os.getenv('ANTHROPIC_MODEL_NAME', 'claude-sonnet-4-6')
+
     # Socket.IO settings
     SOCKETIO_ASYNC_MODE = 'threading'
+
+    # Cache
+    CACHE_TYPE = 'SimpleCache'
+    CACHE_DEFAULT_TIMEOUT = 60
     
     @staticmethod
     def init_app(app):

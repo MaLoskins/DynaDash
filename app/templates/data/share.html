@@ -1,205 +1,111 @@
 {% extends "shared/base.html" %}
-
-{% block title %}Share Dataset - DynaDash{% endblock %}
+{% block title %}Share — {{ dataset.original_filename }}{% endblock %}
 
 {% block content %}
-<div class="py-8">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
-            <h1 class="text-3xl">Share Dataset</h1>
-            <a href="{{ url_for('data.view', id=dataset.id) }}"> {# General link styling from main.css #}
-                <i class="fas fa-arrow-left mr-1"></i> Back to Dataset
-            </a>
+<div class="container page-wrap">
+  <header class="page-header">
+    <div>
+      <div class="text-subtle text-sm">
+        <a href="{{ url_for('data.view', id=dataset.id) }}"><i class="fas fa-arrow-left"></i> Back to dataset</a>
+      </div>
+      <h1 class="truncate mt-2">Share: {{ dataset.original_filename }}</h1>
+      <div class="subtitle">Grant specific users access, or make the whole dataset public.</div>
+    </div>
+  </header>
+
+  <div class="layout-split">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-header is-tight"><h4>Visibility</h4></div>
+        <div class="card-body">
+          <p class="text-muted mb-4">
+            Currently:
+            <span class="badge {% if dataset.is_public %}badge-public{% else %}badge-private{% endif %}">
+              {{ 'Public' if dataset.is_public else 'Private' }}
+            </span>
+          </p>
+          <form method="POST" action="{{ url_for('data.toggle_public', id=dataset.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary btn-block">
+              {% if dataset.is_public %}
+                <i class="fas fa-lock"></i> Make private
+              {% else %}
+                <i class="fas fa-globe"></i> Make public
+              {% endif %}
+            </button>
+          </form>
+          <p class="form-hint mt-2">
+            Public datasets are viewable by any signed-in user.
+          </p>
         </div>
-        
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- Dataset Info -->
-            <div class="md:col-span-1">
-                <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# Card Style from main.css #}
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg">Dataset Details</h2>
-                    </div>
-                    <div class="p-4">
-                        <h3 class="mb-1">{{ dataset.original_filename }}</h3>
-                        <p class="text-sm mb-4">
-                            {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                        </p>
-                        <p class="text-sm">
-                            <span class="font-medium" style="color: var(--text-color);">Uploaded:</span> {{ dataset.uploaded_at.strftime('%b %d, %Y') }}
-                        </p>
-                        <p class="text-sm">
-                            <span class="font-medium" style="color: var(--text-color);">Visibility:</span> 
-                            {# text-green-600 is fine if it's the exact green desired. text-gray-800 is themed. #}
-                            <span class="{{ 'text-green-600' if dataset.is_public else '' }}">
-                                {{ 'Public' if dataset.is_public else 'Private' }}
-                            </span>
-                        </p>
-                        
-                        <div class="mt-4 p-2 bg-gray-50 rounded-md"> {# bg-gray-50 themed #}
-                            <div class="text-xs mb-1">Preview:</div>
-                            <div class="h-32 flex items-center justify-center bg-surface-1 rounded-md"> {# Use surface from main.css #}
-                                <span style="color: var(--text-tertiary);" class="text-sm">Dataset Preview</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+      </div>
+    </aside>
+
+    <section class="stack-lg">
+      <div class="card">
+        <div class="card-header"><h3>Share with a specific user</h3></div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('data.share', id=dataset.id) }}" class="stack">
+            {{ form.hidden_tag() }}
+            <div>
+              {{ form.user_id.label }}
+              {{ form.user_id() }}
+              {% for e in form.user_id.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
             </div>
-            
-            <!-- Share Form -->
-            <div class="md:col-span-2">
-                <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# Card Style from main.css #}
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg">Share with Users</h2>
-                    </div>
-                    <div class="p-4">
-                        <form method="POST" action="{{ url_for('data.share', id=dataset.id) }}">
-                            {{ form.hidden_tag() }}
-                            
-                            <div class="form-group mb-6">
-                                {{ form.user_id.label(class="required") }} {# Uses enhanced label from main.css #}
-                                {{ form.user_id() }} {# Uses enhanced select from main.css, remove tailwind classes #}
-                                {% if form.user_id.errors %}
-                                    <div class="invalid-feedback"> {# Use .invalid-feedback from main.css #}
-                                        {% for error in form.user_id.errors %}
-                                            <span>{{ error }}</span>
-                                        {% endfor %}
-                                    </div>
-                                {% endif %}
-                            </div>
-                            
-                            <div class="flex justify-end">
-                                {{ form.submit(class="btn") }} {# Uses .btn from main.css #}
-                            </div>
-                        </form>
-                        
-                        <div class="mt-8">
-                            <h3 class="text-lg mb-4">Currently Shared With</h3>
-                            
-                            {% if shared_with %}
-                                <div class="overflow-hidden"> {# Table itself has border-radius from main.css #}
-                                    <table class="min-w-full"> {# main.css table styles will apply #}
-                                        <thead> {# main.css thead styles will apply #}
-                                            <tr>
-                                                <th class="px-6 py-3 text-left">User</th>
-                                                <th class="px-6 py-3 text-right">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody> {# main.css tbody styles will apply #}
-                                            {% for user in shared_with %}
-                                                <tr>
-                                                    <td class="px-6 py-4 whitespace-nowrap">
-                                                        <div class="flex items-center">
-                                                            <div class="flex-shrink-0 h-10 w-10 rounded-full flex items-center justify-center bg-surface-2"> {# Use surface color #}
-                                                                <span style="color: var(--text-color);">{{ user.name[0] }}</span>
-                                                            </div>
-                                                            <div class="ml-4">
-                                                                <div class="text-sm font-medium"> {# text-gray-900 re-themed #}
-                                                                    {{ user.name }}
-                                                                </div>
-                                                                <div class="text-sm"> {# text-gray-500 re-themed #}
-                                                                    {{ user.email }}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                                        <form action="{{ url_for('data.unshare', id=dataset.id, user_id=user.id) }}" method="POST" class="inline">
-                                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                                            <button type="submit" class="text-danger"> {# Use .text-danger from main.css #}
-                                                                Remove
-                                                            </button>
-                                                        </form>
-                                                    </td>
-                                                </tr>
-                                            {% endfor %}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            {% else %}
-                                <div class="bg-gray-50 rounded-lg p-6 text-center"> {# bg-gray-50 themed #}
-                                    <div style="color: var(--text-tertiary);" class="text-4xl mb-3">
-                                        <i class="fas fa-users-slash"></i>
-                                    </div>
-                                    <p>This dataset is not shared with anyone yet.</p>
-                                </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-                
+            <div class="row-end">{{ form.submit(class="btn") }}</div>
+          </form>
+        </div>
+      </div>
 
-                <div class="mt-6 alert alert-info"> {# Use .alert .alert-info from main.css #}
-                    <h3 class="text-lg font-semibold mb-2" style="color:var(--text-color)">Sharing Information</h3>
-                    <ul class="list-disc list-inside space-y-1" style="color:var(--text-color-muted)">
-
-                        <li>Shared users can view but not modify your dataset</li>
-                        <li>Shared users can create visualizations from your dataset</li>
-                        <li>You can revoke access at any time</li>
-                        <li>Users will be notified when you share a dataset with them</li>
-                    </ul>
-                    
-                    <div class="mt-4 p-3 bg-card-bg rounded-lg border" style="border-color: var(--border-color-light);"> {# Use card-bg variable #}
-                        <div class="flex items-center">
-                            <div style="color: var(--accent-blue);" class="text-xl mr-3"> {# Use accent-blue variable #}
-                                <i class="fas fa-lightbulb"></i>
-                            </div>
-                            <div>
-                                <h4 class="font-medium" style="color:var(--text-color)">Make Dataset Public</h4>
-                                <p class="text-sm" style="color:var(--text-color-muted)">
-                                    Alternatively, you can make your dataset public so all users can access it.
-                                </p>
-                            </div>
-                        </div>
-                        
-                        <div class="mt-3">
-                            <form action="{{ url_for('data.toggle_public', id=dataset.id) }}" method="POST">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="btn btn-accent-blue w-full"> {# Use .btn .btn-accent-blue for this type of action #}
-                                    {% if dataset.is_public %}
-                                        Make Private
-                                    {% else %}
-                                        Make Public
-                                    {% endif %}
-                                </button>
-                            </form>
-                        </div>
+      <div class="card">
+        <div class="card-header row-between">
+          <h3>People with access</h3>
+          <span class="count">{{ shared_with|length }}</span>
+        </div>
+        {% if shared_with %}
+          <div class="table-wrap is-flush">
+            <table>
+              <thead><tr><th>User</th><th class="text-right">Action</th></tr></thead>
+              <tbody>
+                {% for u in shared_with %}
+                <tr>
+                  <td>
+                    <div class="user-chip">
+                      <div class="avatar">{{ u.name[0]|upper }}</div>
+                      <div>
+                        <div class="name">{{ u.name }}</div>
+                        <div class="email">{{ u.email }}</div>
+                      </div>
                     </div>
-                </div>
+                  </td>
+                  <td class="text-right">
+                    <form action="{{ url_for('data.unshare', id=dataset.id, user_id=u.id) }}" method="POST"
+                          data-confirm="Remove {{ u.name }}'s access?" style="display:inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-sm btn-ghost text-danger">
+                        <i class="fas fa-user-minus"></i> Remove
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="card-body">
+            <div class="empty-state" style="padding:var(--space-6)">
+              <div class="icon"><i class="fas fa-users-slash"></i></div>
+              <p>Not shared with anyone yet.</p>
             </div>
-        </div>
-    </div>
-</div>
-
-<!-- Unshare Confirmation Modal -->
-<div id="unshare-modal"
-     class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center hidden z-50 backdrop-blur-sm">
-  <div class="bg-white rounded-xl shadow-2xl p-8 max-w-lg w-full m-4 border border-danger
-              transform transition-all duration-300 ease-out scale-95 opacity-0"
-       id="unshare-modal-content">
-    <div class="text-center">
-        <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-danger-light mb-5">
-            <i class="fas fa-user-slash text-3xl text-danger-dark"></i>
-        </div>
-        <h3 class="text-2xl font-bold text-text-color mb-3">Confirm Unshare</h3>
-    </div>
-    <p class="text-text-secondary mb-6 text-center">
-      Are you sure you want to revoke this user's access to the dataset?
-    </p>
-    <div class="flex flex-col sm:flex-row justify-center space-y-3 sm:space-y-0 sm:space-x-4">
-      <button id="cancel-unshare"
-              class="btn btn-secondary w-full sm:w-auto">
-        <i class="fas fa-times mr-2"></i> Cancel
-      </button>
-      <button id="confirm-unshare"
-              class="btn btn-danger w-full sm:w-auto">
-        <i class="fas fa-trash-alt mr-2"></i> Yes, Remove Access
-      </button>
-    </div>
+          </div>
+        {% endif %}
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
-<script  src="{{ url_for('static', filename='js/visual.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/visual.js') }}" defer></script>
 {% endblock %}

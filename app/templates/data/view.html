@@ -1,184 +1,149 @@
 {% extends "shared/base.html" %}
-
-{% block title %}{{ dataset.original_filename }} - DynaDash{% endblock %}
+{% block title %}{{ dataset.original_filename }} — DynaDash{% endblock %}
 
 {% block content %}
-<div class="py-8">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
-            <div>
-                <h1 class="text-3xl">{{ dataset.original_filename }}</h1>
-                <p> {# text-gray-600 is themed #}
-                    {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                </p>
-            </div>
-            <div class="flex flex-wrap space-x-0 sm:space-x-3 gap-2 sm:gap-0">
-                <a href="{{ url_for('data.index') }}" class="btn btn-secondary">
-                    <i class="fas fa-arrow-left mr-2"></i> Back to Datasets
-                </a>
-                
-                {% if dataset.user_id == current_user.id %}
-                    <a href="{{ url_for('data.share', id=dataset.id) }}" class="btn btn-success">
-                        <i class="fas fa-share-alt mr-2"></i> Share
-                    </a>
-                    
-                    <button id="delete-btn" class="btn btn-danger">
-                        <i class="fas fa-trash-alt mr-2"></i> Delete
-                    </button>
-                {% endif %}
-            </div>
-        </div>
-        
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Dataset Info -->
-            <div class="lg:col-span-1">
-                <div class="bg-white shadow-md rounded-lg overflow-hidden mb-6"> {# Card style #}
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg">Dataset Information</h2>
-                    </div>
-                    <div class="p-4">
-                        <ul class="space-y-3">
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">File Type:</span>
-                                <span class="font-medium">{{ dataset.file_type.upper() }}</span>
-                            </li>
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">Rows:</span>
-                                <span class="font-medium">{{ dataset.n_rows }}</span>
-                            </li>
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">Columns:</span>
-                                <span class="font-medium">{{ dataset.n_columns }}</span>
-                            </li>
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">Uploaded:</span>
-                                <span class="font-medium">{{ dataset.uploaded_at.strftime('%b %d, %Y') }}</span>
-                            </li>
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">Visibility:</span>
-                                <span class="font-medium {{ 'text-green-600' if dataset.is_public else '' }}">
-                                    {{ 'Public' if dataset.is_public else 'Private' }}
-                                </span>
-                            </li>
-                            {% if dataset.user_id != current_user.id %}
-                            <li class="flex justify-between">
-                                <span style="color: var(--text-color-muted);">Owner:</span>
-                                <span class="font-medium">{{ dataset.owner.name }}</span>
-                            </li>
-                            {% endif %}
-                        </ul>
-                    </div>
-                </div>
-                
-                <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# Card style #}
-                    <div class="p-4 border-b">
-                        <h2 class="text-lg">Actions</h2>
-                    </div>
-                    <div class="p-4 space-y-3">
-                        <a href="{{ url_for('visual.generate', dataset_id=dataset.id) }}" class="btn btn-block w-full">
-                            <i class="fas fa-chart-bar mr-2"></i> Generate Visualization
-                        </a>
-                        
-                        {% if dataset.user_id == current_user.id %}
-                            <a href="{{ url_for('data.share', id=dataset.id) }}" class="btn btn-success btn-block w-full">
-                                <i class="fas fa-share-alt mr-2"></i> Share Dataset
-                            </a>
-                        {% endif %}
-                        
-                        <button id="download-btn" class="btn btn-secondary btn-block w-full"
-                                data-download-url="{{ url_for('data.download', id=dataset.id) }}">
-                            <i class="fas fa-download mr-2"></i> Download Dataset
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Dataset Preview -->
-            <div class="lg:col-span-2">
-                <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# Card style #}
-                    <div class="p-4 border-b flex justify-between items-center">
-                        <h2 class="text-lg">Data Preview</h2>
-                        <span class="text-sm" style="color: var(--text-secondary);">Showing first 10 rows</span>
-                    </div>
-                    <div class="py-2 overflow-x-auto data-preview-table-container" style="max-height: 30rem;">
-
-                        {{ preview|safe }}
-                    </div>
-                </div>
-                
-                <!-- Visualizations Section -->
-                <div class="mt-6">
-                    <h2 class="text-2xl mb-4">Visualizations</h2>
-                    
-                    {% if visualisations %}
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {% for vis in visualisations %}
-                                <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# Card style #}
-                                    <div class="p-3 border-b">
-                                        <h3 class="font-medium truncate">{{ vis.title }}</h3>
-                                    </div>
-                                    <div class="p-3 bg-gray-50 h-40 flex items-center justify-center"> {# bg-gray-50 themed #}
-                                        <div class="w-full h-full overflow-hidden">
-                                            <div class="w-full h-full flex items-center justify-center bg-surface-1 rounded"> {# Use surface color #}
-                                                <span style="color: var(--text-tertiary);">Visualization Preview</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="p-3 flex justify-between items-center">
-                                        <span class="text-xs" style="color: var(--text-secondary);">
-                                            {{ vis.created_at.strftime('%b %d, %Y') }}
-                                        </span>
-                                        <a href="{{ url_for('visual.view', id=vis.id) }}"> {# General link style #}
-                                            View <i class="fas fa-arrow-right ml-1"></i>
-                                        </a>
-                                    </div>
-                                </div>
-                            {% endfor %}
-                        </div>
-                    {% else %}
-                        <div class="bg-gray-50 rounded-lg p-6 text-center"> {# bg-gray-50 themed #}
-                            <div style="color: var(--text-tertiary);" class="text-4xl mb-3">
-                                <i class="fas fa-chart-bar"></i>
-                            </div>
-                            <h3 class="text-lg mb-2">No Visualizations Yet</h3>
-                            <p class="mb-4">
-                                Generate your first visualization from this dataset!
-                            </p>
-                            <a href="{{ url_for('visual.generate', dataset_id=dataset.id) }}" class="btn">
-                                Generate Visualization
-                            </a>
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+<div class="container page-wrap">
+  <header class="page-header">
+    <div>
+      <div class="text-subtle text-sm">
+        <a href="{{ url_for('data.index') }}"><i class="fas fa-arrow-left"></i> All datasets</a>
+      </div>
+      <h1 class="truncate mt-2">{{ dataset.original_filename }}</h1>
+      <div class="subtitle">
+        <span class="badge">{{ dataset.file_type.upper() }}</span>
+        <span>{{ "{:,}".format(dataset.n_rows) }} rows · {{ dataset.n_columns }} columns</span>
+        <span class="badge {% if dataset.is_public %}badge-public{% else %}badge-private{% endif %}">
+          {{ 'Public' if dataset.is_public else 'Private' }}
+        </span>
+      </div>
     </div>
+    <div class="actions">
+      <a href="{{ url_for('visual.generate', dataset_id=dataset.id) }}" class="btn">
+        <i class="fas fa-chart-line"></i> Generate dashboard
+      </a>
+      {% if dataset.user_id == current_user.id %}
+        <a href="{{ url_for('data.share', id=dataset.id) }}" class="btn btn-secondary">
+          <i class="fas fa-share-alt"></i> Share
+        </a>
+        <button type="button" id="delete-btn" class="btn btn-ghost" title="Delete">
+          <i class="fas fa-trash-alt text-danger"></i>
+        </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="layout-split">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-header is-tight"><h4>Metadata</h4></div>
+        <div class="card-body">
+          <ul class="kv-list">
+            <li><span class="kv-label">File type</span><span class="kv-value">{{ dataset.file_type.upper() }}</span></li>
+            <li><span class="kv-label">Rows</span><span class="kv-value">{{ "{:,}".format(dataset.n_rows) }}</span></li>
+            <li><span class="kv-label">Columns</span><span class="kv-value">{{ dataset.n_columns }}</span></li>
+            <li><span class="kv-label">Uploaded</span><span class="kv-value">{{ dataset.uploaded_at.strftime('%b %d, %Y') }}</span></li>
+            <li><span class="kv-label">Visibility</span>
+              <span class="kv-value">
+                <span class="badge {% if dataset.is_public %}badge-public{% else %}badge-private{% endif %}">
+                  {{ 'Public' if dataset.is_public else 'Private' }}
+                </span>
+              </span>
+            </li>
+            {% if dataset.user_id != current_user.id %}
+            <li><span class="kv-label">Owner</span><span class="kv-value">{{ dataset.owner.name }}</span></li>
+            {% endif %}
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header is-tight"><h4>Actions</h4></div>
+        <div class="card-body stack">
+          <a href="{{ url_for('visual.generate', dataset_id=dataset.id) }}" class="btn btn-block">
+            <i class="fas fa-chart-bar"></i> Generate dashboard
+          </a>
+          {% if dataset.user_id == current_user.id %}
+          <a href="{{ url_for('data.share', id=dataset.id) }}" class="btn btn-secondary btn-block">
+            <i class="fas fa-share-alt"></i> Manage sharing
+          </a>
+          {% endif %}
+          <a href="{{ url_for('data.download', id=dataset.id) }}" class="btn btn-secondary btn-block">
+            <i class="fas fa-download"></i> Download file
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <section class="stack-lg">
+      <div class="card">
+        <div class="card-header row-between">
+          <div>
+            <h3>Data preview</h3>
+            <div class="card-sub">First 10 rows of the cleaned dataset</div>
+          </div>
+          <span class="badge">{{ dataset.file_type.upper() }}</span>
+        </div>
+        <div class="table-wrap is-flush">{{ preview|safe }}</div>
+      </div>
+
+      <div>
+        <div class="section-heading">
+          <h2>Dashboards from this dataset</h2>
+          {% if visualisations %}<span class="count">{{ visualisations|length }} total</span>{% endif %}
+        </div>
+        {% if visualisations %}
+          <div class="grid grid-2">
+            {% for vis in visualisations %}
+              <article class="card card-hover">
+                <div class="card-header">
+                  <h4 class="truncate">{{ vis.title }}</h4>
+                  <div class="card-sub">{{ vis.created_at.strftime('%b %d, %Y %H:%M') }}</div>
+                </div>
+                <div class="card-body">
+                  <p class="text-muted text-sm" style="min-height:2.5em">
+                    {{ vis.description or 'No description' }}
+                  </p>
+                </div>
+                <div class="card-footer row-end">
+                  <a href="{{ url_for('visual.view', id=vis.id) }}" class="btn btn-sm">
+                    <i class="fas fa-eye"></i> Open
+                  </a>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state">
+            <div class="icon"><i class="fas fa-chart-bar"></i></div>
+            <h3>No dashboards yet</h3>
+            <p>Turn this dataset into an interactive dashboard in under a minute.</p>
+            <a href="{{ url_for('visual.generate', dataset_id=dataset.id) }}" class="btn">
+              <i class="fas fa-chart-line"></i> Generate dashboard
+            </a>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
 </div>
 
-<!-- Delete Confirmation Modal -->
-<div id="delete-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-modal">
-    <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full"> {# Card style, use var(--shadow-xl) #}
-        <h3 class="text-xl font-bold mb-4">Confirm Deletion</h3>
-        <p class="mb-6">
-            Are you sure you want to delete this dataset? This action cannot be undone.
-            All visualizations created from this dataset will also be deleted.
-        </p>
-        <div class="flex flex-wrap justify-end space-x-0 sm:space-x-4 gap-2 sm:gap-0">
-            <button id="cancel-delete" class="btn btn-secondary">
-                Cancel
-            </button>
-            <form action="{{ url_for('data.delete', id=dataset.id) }}" method="POST">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-danger">
-                    Delete
-                </button>
-            </form>
-        </div>
+{% if dataset.user_id == current_user.id %}
+<div id="delete-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3><i class="fas fa-exclamation-triangle text-danger"></i> Delete dataset</h3>
+    <p class="text-muted">The file and all dashboards generated from it will be permanently removed.</p>
+    <div class="row-end mt-4">
+      <button type="button" id="cancel-delete" class="btn btn-secondary">Cancel</button>
+      <form action="{{ url_for('data.delete', id=dataset.id) }}" method="POST" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger">Delete</button>
+      </form>
     </div>
+  </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
-<script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
 <script src="{{ url_for('static', filename='js/view.js') }}" defer></script>
 {% endblock %}

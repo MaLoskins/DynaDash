@@ -1,135 +1,94 @@
 {% extends "shared/base.html" %}
+{% block title %}Datasets — DynaDash{% endblock %}
 
-{% block title %}My Datasets - DynaDash{% endblock %}
+{% macro dataset_card(ds, show_owner=False) %}
+  <article class="card card-hover">
+    <div class="card-header">
+      <h3 class="truncate" title="{{ ds.original_filename }}">{{ ds.original_filename }}</h3>
+      <div class="card-sub">
+        <span class="badge">{{ ds.file_type.upper() }}</span>
+        {{ "{:,}".format(ds.n_rows) }} rows · {{ ds.n_columns }} cols
+      </div>
+    </div>
+    <div class="card-body">
+      {% if show_owner %}
+        <div class="text-sm text-muted"><i class="fas fa-user"></i> {{ ds.owner.name if ds.owner else 'Unknown' }}</div>
+      {% endif %}
+      <div class="text-sm text-muted"><i class="fas fa-clock"></i> {{ ds.uploaded_at.strftime('%b %d, %Y') }}</div>
+      <div class="mt-2">
+        <span class="badge {% if ds.is_public %}badge-public{% else %}badge-private{% endif %}">
+          {{ 'Public' if ds.is_public else 'Private' }}
+        </span>
+      </div>
+    </div>
+    <div class="card-footer row-end">
+      <a href="{{ url_for('data.view', id=ds.id) }}" class="btn btn-sm btn-secondary">
+        <i class="fas fa-eye"></i> View
+      </a>
+      <a href="{{ url_for('visual.generate', dataset_id=ds.id) }}" class="btn btn-sm">
+        <i class="fas fa-chart-line"></i> Visualize
+      </a>
+    </div>
+  </article>
+{% endmacro %}
 
 {% block content %}
-<div class="py-8">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
-            <h1 class="text-3xl">My Datasets</h1>
-            <a href="{{ url_for('data.upload') }}" class="btn">
-                <i class="fas fa-upload mr-2"></i> Upload Dataset
-            </a>
-        </div>
-        
-        <!-- User's Datasets -->
-        <div class="mb-10">
-            
-            {% if user_datasets %}
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {% for dataset in user_datasets %}
-                        <div class="bg-white shadow-md rounded-lg overflow-hidden"> {# .bg-white is themed as card by main.css #}
-                            <div class="p-4 border-b"> {# border-gray-200 re-themed to var(--border-color) #}
-                                <h3 class="truncate">{{ dataset.original_filename }}</h3>
-                                <p class="text-sm"> {# text-gray-500 re-themed to var(--text-secondary) #}
-                                    {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                                </p>
-                            </div>
-                            <div class="p-4 bg-gray-50"> {# bg-gray-50 re-themed by main.css #}
-                                <p class="text-xs mb-2"> {# text-gray-500 re-themed #}
-                                    Uploaded: {{ dataset.uploaded_at.strftime('%b %d, %Y') }}
-                                </p>
-                                <p class="text-xs mb-3"> {# text-gray-500 re-themed #}
-                                    Status: 
-                                    {# text-green-600 is a Tailwind class, main.css doesn't override it. color var(--success) might be better if available as class #}
-                                    {# text-gray-600 is re-themed to var(--text-secondary) #}
-                                    <span class="{{ 'text-green-600' if dataset.is_public else 'text-secondary' }}">
-                                        {{ 'Public' if dataset.is_public else 'Private' }}
-                                    </span>
-                                </p>
-                                <div class="flex justify-between">
-                                    <a href="{{ url_for('data.view', id=dataset.id) }}"> {# General link style from main.css #}
-                                        View <i class="fas fa-arrow-right ml-1"></i>
-                                    </a>
-                                    <a href="{{ url_for('data.share', id=dataset.id) }}" class="text-success"> {# Assuming a .text-success class for this specific link color or use default link #}
-                                        Share <i class="fas fa-share-alt ml-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <div class="bg-white shadow-md rounded-lg p-6 text-center"> {# .bg-white themed as card #}
-                    <div class="text-4xl mb-3" style="color: var(--text-tertiary);"> {# Using CSS var for icon color #}
-                        <i class="fas fa-database"></i>
-                    </div>
-                    <h3 class="text-lg mb-2">No Datasets Yet</h3>
-                    <p class="mb-4"> {# text-gray-600 re-themed #}
-                        You haven't uploaded any datasets yet. Upload your first dataset to get started!
-                    </p>
-                    <a href="{{ url_for('data.upload') }}" class="btn">
-                        Upload Dataset
-                    </a>
-                </div>
-            {% endif %}
-        </div>
-        
-        <!-- Shared Datasets -->
-        {% if shared_datasets %}
-            <div class="mb-10">
-                <h2 class="text-2xl mb-4">Shared With You</h2>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {% for dataset in shared_datasets %}
-                        <div class="bg-white shadow-md rounded-lg overflow-hidden">
-                            <div class="p-4 border-b">
-                                <h3 class="truncate">{{ dataset.original_filename }}</h3>
-                                <p class="text-sm">
-                                    {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                                </p>
-                            </div>
-                            <div class="p-4 bg-gray-50">
-                                <p class="text-xs mb-2">
-                                    Owner: {{ dataset.owner.name }}
-                                </p>
-                                <p class="text-xs mb-3">
-                                    Uploaded: {{ dataset.uploaded_at.strftime('%b %d, %Y') }}
-                                </p>
-                                <div class="flex justify-end">
-                                    <a href="{{ url_for('data.view', id=dataset.id) }}">
-                                        View <i class="fas fa-arrow-right ml-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            </div>
-        {% endif %}
-        
-        <!-- Public Datasets -->
-        {% if public_datasets %}
-            <div>
-                <h2 class="text-2xl mb-4">Public Datasets</h2>
-                
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {% for dataset in public_datasets %}
-                        <div class="bg-white shadow-md rounded-lg overflow-hidden">
-                            <div class="p-4 border-b">
-                                <h3 class="truncate">{{ dataset.original_filename }}</h3>
-                                <p class="text-sm">
-                                    {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                                </p>
-                            </div>
-                            <div class="p-4 bg-gray-50">
-                                <p class="text-xs mb-2">
-                                    Owner: {{ dataset.owner.name }}
-                                </p>
-                                <p class="text-xs mb-3">
-                                    Uploaded: {{ dataset.uploaded_at.strftime('%b %d, %Y') }}
-                                </p>
-                                <div class="flex justify-end">
-                                    <a href="{{ url_for('data.view', id=dataset.id) }}">
-                                        View <i class="fas fa-arrow-right ml-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            </div>
-        {% endif %}
+<div class="container page-wrap">
+  <header class="page-header">
+    <div>
+      <h1>Datasets</h1>
+      <div class="subtitle">Your uploaded data, plus anything shared with you.</div>
     </div>
+    <div class="actions">
+      <a href="{{ url_for('data.upload') }}" class="btn">
+        <i class="fas fa-upload"></i> Upload dataset
+      </a>
+    </div>
+  </header>
+
+  <section class="stack-lg">
+    <div class="section-heading">
+      <h2>My datasets</h2>
+      {% if user_datasets %}<span class="count">{{ user_datasets|length }} total</span>{% endif %}
+    </div>
+    {% if user_datasets %}
+      <div class="grid grid-3">
+        {% for ds in user_datasets %}{{ dataset_card(ds) }}{% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="icon"><i class="fas fa-database"></i></div>
+        <h3>No datasets yet</h3>
+        <p>Upload a CSV or JSON file to get started. Once uploaded, you can generate interactive dashboards.</p>
+        <a href="{{ url_for('data.upload') }}" class="btn">
+          <i class="fas fa-upload"></i> Upload your first dataset
+        </a>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if shared_datasets %}
+  <section class="mt-8">
+    <div class="section-heading">
+      <h2>Shared with me</h2>
+      <span class="count">{{ shared_datasets|length }}</span>
+    </div>
+    <div class="grid grid-3">
+      {% for ds in shared_datasets %}{{ dataset_card(ds, show_owner=True) }}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if public_datasets %}
+  <section class="mt-8">
+    <div class="section-heading">
+      <h2>Public</h2>
+      <span class="count">{{ public_datasets|length }}</span>
+    </div>
+    <div class="grid grid-3">
+      {% for ds in public_datasets %}{{ dataset_card(ds, show_owner=True) }}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

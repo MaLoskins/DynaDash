@@ -1,74 +1,32 @@
 {% extends "shared/base.html" %}
-
-{% block title %}Register - DynaDash{% endblock %}
+{% block title %}Register — DynaDash{% endblock %}
 
 {% block content %}
-<div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-md w-full space-y-8 bg-card-bg p-8 rounded-lg shadow-md border border-border-color">
-        <div>
-            <h2 class="mt-6 text-center text-3xl font-extrabold">
-                Create an Account
-            </h2>
-            <p class="mt-2 text-center text-sm">
-                Or
-                <a href="{{ url_for('auth.login') }}" class="font-medium hover:text-magenta-secondary">
-                    sign in to your existing account
-                </a>
-            </p>
-        </div>
-        <form class="mt-8 space-y-6" action="{{ url_for('auth.register') }}" method="POST">
-            {{ form.hidden_tag() }}
-            <div class="rounded-md shadow-sm -space-y-px">
-                <div>
-                    <label for="name" class="sr-only">Name</label>
-                    {{ form.name(class="appearance-none rounded-none relative block w-full px-3 py-2 border placeholder-gray-500 rounded-t-md focus:outline-none focus:z-10 sm:text-sm", placeholder="User name") }}
-                    {% if form.name.errors %}
-                        <div class="text-red-500 text-xs mt-1">
-                            {% for error in form.name.errors %}
-                                <span>{{ error }}</span>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                </div>
-                <div>
-                    <label for="email" class="sr-only">Email address</label>
-                    {{ form.email(class="appearance-none rounded-none relative block w-full px-3 py-2 border placeholder-gray-500 rounded-md focus:outline-none focus:z-10 sm:text-sm", placeholder="Email address") }}
-                    {% if form.email.errors %}
-                        <div class="text-red-500 text-xs mt-1">
-                            {% for error in form.email.errors %}
-                                <span>{{ error }}</span>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                </div>
-                <div>
-                    <label for="password" class="sr-only">Password</label>
-                    {{ form.password(class="appearance-none rounded-none relative block w-full px-3 py-2 border placeholder-gray-500 rounded-md focus:outline-none focus:z-10 sm:text-sm", placeholder="Password") }}
-                    {% if form.password.errors %}
-                        <div class="text-red-500 text-xs mt-1">
-                            {% for error in form.password.errors %}
-                                <span>{{ error }}</span>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                </div>
-                <div>
-                    <label for="confirm_password" class="sr-only">Confirm Password</label>
-                    {{ form.confirm_password(class="appearance-none rounded-none relative block w-full px-3 py-2 border placeholder-gray-500 rounded-md focus:outline-none focus:z-10 sm:text-sm", placeholder="Confirm Password") }}
-                    {% if form.confirm_password.errors %}
-                        <div class="text-red-500 text-xs mt-1">
-                            {% for error in form.confirm_password.errors %}
-                                <span>{{ error }}</span>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
+<div class="container-narrow page-wrap">
+  <div class="auth-card">
+    <h1>Create account</h1>
 
-            <div>
-                {{ form.submit(class="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2") }}
-            </div>
-        </form>
-    </div>
+    <form action="{{ url_for('auth.register') }}" method="POST" class="stack">
+      {{ form.hidden_tag() }}
+
+      <div>{{ form.name.label }} {{ form.name(placeholder="Your name") }}
+        {% for e in form.name.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
+
+      <div>{{ form.email.label }} {{ form.email(placeholder="you@example.com") }}
+        {% for e in form.email.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
+
+      <div>{{ form.password.label }} {{ form.password(placeholder="Choose a strong password") }}
+        {% for e in form.password.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
+
+      <div>{{ form.confirm_password.label }} {{ form.confirm_password(placeholder="Repeat password") }}
+        {% for e in form.confirm_password.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}</div>
+
+      {{ form.submit(class="btn btn-block") }}
+    </form>
+
+    <p class="form-hint mt-6">
+      Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a>
+    </p>
+  </div>
 </div>
 {% endblock %}

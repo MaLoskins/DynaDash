@@ -1,155 +1,106 @@
-// app/static/js/common.js
+// DynaDash — shared bootstrap (vanilla JS, no jQuery).
+(function () {
+  'use strict';
 
-document.addEventListener('DOMContentLoaded', function() {
-    // Toggle user menu
-    const userMenuButton = document.getElementById('user-menu-button');
-    const userMenu = document.getElementById('user-menu');
-    if (userMenuButton && userMenu) {
-        userMenuButton.addEventListener('click', function() {
-            userMenu.classList.toggle('hidden');
-        });
-    }
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-    // Close user menu when clicking outside
-    document.addEventListener('click', function(event) {
-        if (userMenuButton && userMenu && !userMenu.classList.contains('hidden') &&
-            !userMenu.contains(event.target) &&
-            userMenuButton && !userMenuButton.contains(event.target)) {
-            userMenu.classList.add('hidden');
-        }
+  function initUserMenu() {
+    const btn = $('#user-menu-button');
+    const menu = $('#user-menu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menu.classList.toggle('hidden');
     });
-
-    // Toggle mobile menu
-    const mobileMenuButton = document.getElementById('mobile-menu-button');
-    const mobileMenu = document.getElementById('mobile-menu');
-    if (mobileMenuButton && mobileMenu) {
-        mobileMenuButton.addEventListener('click', function() {
-            mobileMenu.classList.toggle('hidden');
-        });
-    }
-    
-    // Close flash messages on click
-    document.querySelectorAll('.close-flash').forEach(function(button) {
-        button.addEventListener('click', function() {
-            this.parentElement.style.display = 'none';
-        });
+    document.addEventListener('click', (e) => {
+      if (!menu.classList.contains('hidden') &&
+          !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
     });
+  }
 
-    // Auto-close flash messages after 5 seconds
-    const flashMessages = document.querySelectorAll('.flash-message');
-    if (flashMessages.length > 0) {
-        // Apply initial show animation class if needed
-        flashMessages.forEach(function(message) {
-            // Ensure it's visible before trying to fade it out
-            // This assumes the flash-show class is added by server/another script to trigger entry
-             if (!message.classList.contains('flash-show')) {
-                message.classList.add('flash-show'); // Trigger entry if not already shown
-             }
-        });
+  function initFlashes() {
+    $$('.flash button').forEach((btn) => {
+      btn.addEventListener('click', () => btn.closest('.flash').remove());
+    });
+    setTimeout(() => {
+      $$('.flash').forEach((flash) => {
+        flash.classList.add('is-leaving');
+        setTimeout(() => flash.remove(), 300);
+      });
+    }, 5000);
+  }
 
-        setTimeout(function() {
-            flashMessages.forEach(function(message) {
-                message.classList.remove('flash-show'); // Trigger hide animation
-                // Actual display:none will be handled by CSS transition end or a JS timeout after animation
-                // For simplicity, we can just hide it after the opacity transition
-                setTimeout(() => { message.style.display = 'none'; }, 500); // matches 0.5s transition
-            });
-        }, 5000); // Time before starting fade out
-    }
+  function initModals() {
+    // Generic modal: trigger has [data-modal-open="#id"], close has [data-modal-close]
+    $$('[data-modal-open]').forEach((trigger) => {
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        const target = $(trigger.dataset.modalOpen);
+        if (target) target.classList.remove('hidden');
+      });
+    });
+    $$('[data-modal-close]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const modal = el.closest('.modal-backdrop');
+        if (modal) modal.classList.add('hidden');
+      });
+    });
+    $$('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => {
+        if (e.target === bd) bd.classList.add('hidden');
+      });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        $$('.modal-backdrop:not(.hidden)').forEach((bd) => bd.classList.add('hidden'));
+      }
+    });
+  }
 
-    // Socket.IO connection
-    if (typeof window.dynadash_current_user_id !== 'undefined' && window.dynadash_current_user_id !== null) {
-        try {
-            // Ensure io is available
-            if (typeof io === 'undefined') {
-                console.error("Socket.IO library (io) is not defined. Make sure it's loaded before common.js.");
-                return;
-            }
+  function initSocket() {
+    if (typeof io === 'undefined') return null;
+    if (window.dynadash_current_user_id == null) return null;
 
-            const socket = io(); 
-            // If other scripts need to access this specific socket instance, you could do:
-            // window.dynadashSocket = socket;
+    const socket = io();
+    socket.on('connect', () => {
+      socket.emit('join', { user_id: window.dynadash_current_user_id });
+    });
+    socket.on('progress_update', (d) => {
+      const bar = $('#progress-bar');
+      const label = $('#progress-label');
+      if (bar) bar.style.width = (d.percent || 0) + '%';
+      if (label) label.textContent = d.message || '';
+      if (typeof window.dynadashOnProgress === 'function') window.dynadashOnProgress(d);
+    });
+    socket.on('processing_complete', (d) => {
+      const bar = $('#progress-bar');
+      const label = $('#progress-label');
+      if (bar) bar.style.width = '100%';
+      if (label) label.textContent = 'Complete';
+      if (d && d.redirect_url) {
+        setTimeout(() => { window.location.href = d.redirect_url; }, 800);
+      }
+    });
+    socket.on('processing_error', (d) => {
+      const label = $('#progress-label');
+      if (label) label.textContent = 'Error: ' + (d.message || 'Unknown');
+      const errBox = $('#error-message-modal');
+      if (errBox) {
+        errBox.textContent = 'Error: ' + (d.message || 'Unknown');
+        errBox.classList.remove('hidden');
+      }
+    });
+    window.dynadashSocket = socket;
+    return socket;
+  }
 
-            socket.on('connect', function() {
-                console.log('Socket.IO connected, SID:', socket.id);
-                socket.emit('join', { user_id: window.dynadash_current_user_id });
-            });
-
-            socket.on('disconnect', function(reason) {
-                console.log('Socket.IO disconnected:', reason);
-            });
-
-            socket.on('connect_error', (err) => {
-                console.error('Socket.IO connection error:', err.message, err.data);
-            });
-            
-            socket.on('progress_update', function(data) {
-                console.log('Progress update received by common.js:', data);
-                const progressBar = document.getElementById('progress-bar'); 
-                const progressLabel = document.getElementById('progress-label');
-                if (progressBar) progressBar.style.width = data.percent + '%';
-                if (progressLabel) progressLabel.textContent = data.message;
-                
-                if (typeof window.updateStepIndicator === 'function') {
-                    window.updateStepIndicator(data.percent); // For generate.html
-                }
-            });
-
-            socket.on('processing_complete', function(data) {
-                console.log('Processing complete received by common.js:', data);
-                const progressBar = document.getElementById('progress-bar');
-                const progressLabel = document.getElementById('progress-label');
-                const processingModal = document.getElementById('processing-modal');
-
-                if (progressBar) progressBar.style.width = '100%';
-                if (progressLabel) progressLabel.textContent = 'Processing complete! Redirecting...';
-                
-                if (typeof window.updateStepIndicator === 'function') {
-                    window.updateStepIndicator(100); // For generate.html
-                }
-
-                if (data && data.redirect_url) {
-                    // Give a moment for the user to see "complete" message before redirect
-                    setTimeout(() => {
-                        window.location.href = data.redirect_url;
-                    }, 1000);
-                } else if (processingModal) {
-                    // If no redirect URL, hide the modal after a delay
-                    setTimeout(() => { 
-                        processingModal.classList.add('hidden'); 
-                    }, 1500);
-                }
-            });
-
-            socket.on('processing_error', function(data) {
-                console.error('Processing error received by common.js:', data);
-                const progressLabel = document.getElementById('progress-label');
-                const errorMessageModalElement = document.getElementById('error-message-modal'); // Specific to generate.html modal
-                const processingModal = document.getElementById('processing-modal'); // General processing modal (e.g., upload)
-
-                if(progressLabel) progressLabel.textContent = 'Error: ' + (data.message || 'Unknown error');
-                
-                if(errorMessageModalElement) { // For generate.html's specific error display
-                    errorMessageModalElement.textContent = 'Error: ' + (data.message || 'An unknown error occurred.');
-                    errorMessageModalElement.classList.remove('hidden');
-                } else if (processingModal && processingModal.querySelector('p.text-sm')) {
-                    // If it's the generic upload modal, update its text
-                    const modalMessageElement = processingModal.querySelector('p.text-sm');
-                    if (modalMessageElement) {
-                        modalMessageElement.innerHTML = `<strong class="text-danger">Error:</strong> ${data.message || 'An unknown error occurred. Please close this and try again.'}`;
-                    }
-                    // Optionally, add a close button or instruct user to refresh
-                } else {
-                    // Fallback for pages without a dedicated error display in the modal
-                    alert('Error during processing: ' + (data.message || 'An unknown error occurred.'));
-                }
-                // Keep the modal open so the user can see the error.
-            });
-
-        } catch (e) {
-            console.error("Failed to initialize Socket.IO in common.js:", e);
-        }
-    } else {
-        console.log("Socket.IO not initialized: User not authenticated or user ID missing.");
-    }
-});
+  document.addEventListener('DOMContentLoaded', () => {
+    initUserMenu();
+    initFlashes();
+    initModals();
+    initSocket();
+  });
+})();

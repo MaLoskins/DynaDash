@@ -1,62 +1,28 @@
-from flask import render_template, jsonify, request
+from flask import jsonify, render_template, request
+
+_MESSAGES = {
+    400: ('Bad Request',          'The request could not be understood.'),
+    401: ('Unauthorized',         'You must be signed in to view this page.'),
+    403: ('Forbidden',            "You don't have permission to access this resource."),
+    404: ('Not Found',            'The page you are looking for does not exist.'),
+    405: ('Method Not Allowed',   'This action is not supported on this resource.'),
+    429: ('Too Many Requests',    'You are being rate limited. Try again soon.'),
+    500: ('Internal Server Error','Something went wrong on our end.'),
+}
+
+
+def _render(code, exc):
+    title, message = _MESSAGES.get(code, ('Error', str(exc)))
+    if request.path.startswith('/api/'):
+        return jsonify(error=title, message=str(exc)), code
+    return render_template('errors/error.html', code=code, title=title, message=message), code
+
 
 def register_error_handlers(app):
-    """Register error handlers for the application."""
-    
-    @app.errorhandler(400)
-    def bad_request(e):
-        """Handle 400 Bad Request errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Bad Request', message=str(e)), 400
-        return render_template('errors/400.html', error=e), 400
-    
-    @app.errorhandler(401)
-    def unauthorized(e):
-        """Handle 401 Unauthorized errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Unauthorized', message=str(e)), 401
-        return render_template('errors/401.html', error=e), 401
-    
-    @app.errorhandler(403)
-    def forbidden(e):
-        """Handle 403 Forbidden errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Forbidden', message=str(e)), 403
-        return render_template('errors/403.html', error=e), 403
-    
-    @app.errorhandler(404)
-    def page_not_found(e):
-        """Handle 404 Not Found errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Not Found', message=str(e)), 404
-        return render_template('errors/404.html', error=e), 404
-    
-    @app.errorhandler(405)
-    def method_not_allowed(e):
-        """Handle 405 Method Not Allowed errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Method Not Allowed', message=str(e)), 405
-        return render_template('errors/405.html', error=e), 405
-    
-    @app.errorhandler(429)
-    def too_many_requests(e):
-        """Handle 429 Too Many Requests errors."""
-        if request.path.startswith('/api/'):
-            return jsonify(error='Too Many Requests', message=str(e)), 429
-        return render_template('errors/429.html', error=e), 429
-    
-    @app.errorhandler(500)
-    def internal_server_error(e):
-        """Handle 500 Internal Server Error errors."""
-        app.logger.error(f'Server Error: {e}')
-        if request.path.startswith('/api/'):
-            return jsonify(error='Internal Server Error', message=str(e)), 500
-        return render_template('errors/500.html', error=e), 500
-    
+    for code in _MESSAGES:
+        app.register_error_handler(code, lambda e, c=code: _render(c, e))
+
     @app.errorhandler(Exception)
-    def unhandled_exception(e):
-        """Handle unhandled exceptions."""
-        app.logger.error(f'Unhandled Exception: {e}')
-        if request.path.startswith('/api/'):
-            return jsonify(error='Internal Server Error', message=str(e)), 500
-        return render_template('errors/500.html', error=e), 500
+    def _unhandled(exc):
+        app.logger.exception('Unhandled exception: %s', exc)
+        return _render(500, exc)

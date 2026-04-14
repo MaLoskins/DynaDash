@@ -1,116 +1,66 @@
 {% extends "shared/base.html" %}
-
-{% block title %}Upload Dataset - DynaDash{% endblock %}
+{% block title %}Upload — DynaDash{% endblock %}
 
 {% block content %}
-<div class="py-8">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
-            <h1 class="text-3xl">Upload Dataset</h1>
-            <a href="{{ url_for('data.index') }}"> {# General link style #}
-                <i class="fas fa-arrow-left mr-1"></i> Back to Datasets
-            </a>
-        </div>
-        
-        <div class="bg-white shadow-md rounded-lg overflow-hidden no-hover"> {# Card style from main.css #}
-            <div class="p-4 border-b">
-                <h2 class="text-lg">Upload a New Dataset</h2>
-                <p class="text-sm mt-1">
-                    Supported file types: CSV, JSON
-                </p>
-            </div>
-            <div class="p-6">
-                <form action="{{ url_for('data.upload') }}" method="POST" enctype="multipart/form-data" id="upload-form">
-                    {{ form.hidden_tag() }}
-                    
-                    <div class="mb-6">
-                        <div class="drop-zone" id="drop-zone"> {# Use .drop-zone class from main.css #}
-                            <div class="space-y-2">
-                                <div class="icon text-4xl"> {# .drop-zone .icon styled by main.css #}
-                                    <i class="fas fa-file-upload"></i>
-                                </div>
-                                <div class="font-medium" style="color: var(--text-color-muted);">
-                                    Drag and drop your file here
-                                </div>
-                                <div class="text-sm" style="color: var(--text-tertiary);">
-                                    or
-                                </div>
-                                <div>
-                                    <label for="file" class="btn btn-secondary"> {# Use .btn .btn-secondary for browse #}
-                                 
-                                        {{ form.file(class="hidden", id="file") }} {# input type="file" is styled by main.css #}
-                                    </label>
-                                </div>
-                            </div>
-                            <div id="file-info" class="mt-4 hidden">
-                                <div class="flex items-center justify-center">
-                                    <div class="font-medium file-name-display" id="file-name" style="color: var(--text-color);"></div>
-                                    <button type="button" id="remove-file" class="ml-2 text-danger"> {# .text-danger for remove #}
-                                        <i class="fas fa-times"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            {% if form.file.errors %}
-                                <div class="invalid-feedback mt-2"> {# .invalid-feedback style #}
-                                    {% for error in form.file.errors %}
-                                        <span>{{ error }}</span>
-                                    {% endfor %}
-                                </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                    
-                    <div class="mb-6 checkbox-container"> {# Use .checkbox-container for layout #}
-                        {{ form.is_public(id="is_public") }} {# Remove Tailwind, styled by main.css input[type="checkbox"] #}
-                        <label for="is_public"> {# Styled by main.css input[type="checkbox"] + label #}
-                           Make this dataset public
-                        </label>
-                    </div>
-                    <p class="text-xs mt-1 mb-6" style="color: var(--text-tertiary);">
-                        Public datasets can be viewed by all users of the platform.
-                    </p>
-                    
-                    <div id="preview-container" class="mb-6 hidden">
-                        <h3 class="text-md font-medium mb-2">Preview</h3>
-                        <div class="border rounded-lg overflow-x-auto" style="border-color: var(--border-color);">
-                            <div id="preview-content" class="p-4"></div>
-                        </div>
-                    </div>
-                    
-                    <div class="flex flex-wrap justify-end gap-2">
-                        <button type="button" id="preview-btn" class="btn btn-secondary hidden">
-                            Preview
-                        </button>
-                        {{ form.submit(class="btn") }}
-                    </div>
-                </form>
-            </div>
-        </div>
-        
-    <!-- Processing Modal -->
-    <div id="processing-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center hidden z-popover"> 
-        {# Changed bg-opacity-50 to bg-opacity-75 for a stronger overlay #}
-        {# Changed z-modal (40) to z-popover (50) to match profile delete modal, or even z-tooltip (60) if needed #}
-        <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full">
-            <h3 class="text-xl font-bold mb-4" style="color: var(--text-color);">Processing Dataset</h3>
-            <div class="mb-4">
-                <div class="progress-container">
-                    <div id="progress-bar" style="width: 0%"></div>
-                </div>
-                <p id="progress-label" class="text-sm mt-2" style="color: var(--text-secondary);">Initializing...</p>
-            </div>
-            <p class="text-sm" style="color: var(--text-secondary);">
-                Please wait while we process your dataset. This may take a few moments.
-            </p>
-        </div>
+<div class="container-narrow page-wrap">
+  <div class="row-between mb-6">
+    <h1>Upload dataset</h1>
+    <a href="{{ url_for('data.index') }}" class="btn btn-secondary btn-sm">
+      <i class="fas fa-arrow-left"></i> Back
+    </a>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>Upload a new dataset</h3>
+      <p class="text-muted text-sm mb-0">Supported formats: CSV, JSON. Max 50&nbsp;MB.</p>
     </div>
+    <div class="card-body">
+      <form action="{{ url_for('data.upload') }}" method="POST" enctype="multipart/form-data" id="upload-form" class="stack">
+        {{ form.hidden_tag() }}
+
+        <div class="drop-zone" id="drop-zone">
+          <div class="icon"><i class="fas fa-file-upload"></i></div>
+          <div><strong>Drop your file here</strong></div>
+          <div class="text-subtle text-sm">or click to browse</div>
+          {{ form.file(id="file", style="display:none") }}
+          <div id="file-info" class="hidden mt-4">
+            <span id="file-name" style="color:var(--text)"></span>
+            <button type="button" id="remove-file" class="btn btn-ghost btn-sm"><i class="fas fa-times"></i></button>
+          </div>
+          {% for e in form.file.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+        </div>
+
+        <div class="checkbox-row">
+          {{ form.is_public(id="is_public") }}
+          <label for="is_public">Make this dataset public</label>
+        </div>
+        <div class="form-hint">Public datasets can be viewed by any signed-in user.</div>
+
+        <div id="preview-container" class="hidden">
+          <h4>Preview</h4>
+          <div id="preview-content"></div>
+        </div>
+
+        <div class="row-end">
+          <button type="button" id="preview-btn" class="btn btn-secondary hidden">Preview</button>
+          {{ form.submit(class="btn") }}
+        </div>
+      </form>
     </div>
+  </div>
+</div>
+
+<div id="processing-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3>Processing your dataset</h3>
+    <div class="progress mt-4"><div id="progress-bar" class="progress-bar"></div></div>
+    <p id="progress-label" class="text-muted text-sm mt-2">Initializing…</p>
+    <p class="text-subtle text-sm">Please wait — this usually takes a few seconds.</p>
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-  <!-- FontAwesome icons -->
-  <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
-  <!-- Page-specific behavior -->
-  <script src="{{ url_for('static', filename='js/upload.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/upload.js') }}" defer></script>
 {% endblock %}

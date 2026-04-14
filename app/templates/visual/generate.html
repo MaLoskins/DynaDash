@@ -1,233 +1,111 @@
 {% extends "shared/base.html" %}
-
-{% block title %}Generate Dashboard - DynaDash{% endblock %}
+{% block title %}Generate dashboard — DynaDash{% endblock %}
 
 {% block content %}
-<div class="py-8">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between items-center mb-6">
-            <h1 class="text-3xl font-bold text-text-color">Generate Dashboard</h1>
-            {# Ensure data.view exists or provide a fallback. text-blue-600 is themed to magenta by main.css #}
-            <a href="{{ url_for('data.view', id=dataset.id) if 'data.view' in current_app.view_functions else url_for('visual.index') }}" class="text-blue-600 hover:text-blue-800">
-                <i class="fas fa-arrow-left mr-1"></i> Back to Dataset
-            </a>
-        </div>
-        
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- Dataset Info Card -->
-            <div class="md:col-span-1">
-                {# .bg-white is themed to var(--card-bg) by main.css #}
-                <div class="bg-white shadow-md rounded-lg overflow-hidden">
-                    {# .border-gray-200 is themed to var(--border-color) by main.css #}
-                    <div class="p-4 border-b border-gray-200">
-                        <h2 class="text-lg font-semibold text-text-color">Dataset Details</h2>
-                    </div>
-                    <div class="p-4">
-                        {# Changed text-gray-200 to text-text-color for better theme alignment #}
-                        <h3 class="font-medium text-text-color mb-1">{{ dataset.original_filename }}</h3>
-                        {# .text-gray-500 is themed to var(--text-secondary) by main.css #}
-                        <p class="text-sm text-gray-500 mb-4">
-                            {{ dataset.file_type.upper() }} • {{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns
-                        </p>
-                        <p class="text-sm text-gray-500">
-                            <span class="font-medium">Uploaded:</span> {{ dataset.uploaded_at.strftime('%b %d, %Y') }}
-                        </p>
-                        <p class="text-sm text-gray-500">
-                            <span class="font-medium">Visibility:</span> 
-                            {# text-green-600 for public status is fine, uses --accent-green via Tailwind #}
-                            <span class="{{ 'text-green-600' if dataset.is_public else 'text-text-color' }}">
-                                {{ 'Public' if dataset.is_public else 'Private' }}
-                            </span>
-                        </p>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Dashboard Form Card -->
-            <div class="md:col-span-2">
-                <div class="bg-white shadow-md rounded-lg overflow-hidden">
-                    <div class="p-4 border-b border-gray-200">
-                        <h2 class="text-lg font-semibold text-text-color">Dashboard Options</h2>
-                    </div>
-                    <div class="p-4">
-                        <form method="POST" action="{{ url_for('visual.generate', dataset_id=dataset.id) }}" id="dashboard-form">
-                            {{ form.hidden_tag() }}
-                            
-                            <div class="mb-4">
-                                {# Rely on main.css for label styling; remove Tailwind classes #}
-                                {{ form.title.label }}
-                                <div class="mt-1">
-                                    {# Rely on main.css for input styling; remove most Tailwind classes. Keep w-full if needed. #}
-                                    {{ form.title(class="w-full", placeholder="Enter a title for your dashboard") }}
-                                    {% if form.title.errors %}
-                                        {# .text-red-500 is themed to var(--danger-light). Add invalid-feedback for potential icon/enhanced styling. #}
-                                        <div class="invalid-feedback text-xs mt-1">
-                                            {% for error in form.title.errors %}
-                                                <span>{{ error }}</span>
-                                            {% endfor %}
-                                        </div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                            
-                            <div class="mb-4">
-                                {{ form.description.label }}
-                                <div class="mt-1">
-                                    {{ form.description(class="w-full", rows=3, placeholder="Describe what insights you're looking for or what aspects of the data you want to highlight...") }}
-                                    {% if form.description.errors %}
-                                        <div class="invalid-feedback text-xs mt-1">
-                                            {% for error in form.description.errors %}
-                                                <span>{{ error }}</span>
-                                            {% endfor %}
-                                        </div>
-                                    {% endif %}
-                                </div>
-                                <p class="text-xs text-gray-500 mt-1">
-                                    Adding a descriptive explanation of your data and what insights you're looking for will help generate more relevant visualizations.
-                                </p>
-                            </div>
-                            
-                            <div class="mb-6">
-                                {# Use .alert .alert-info for the note box #}
-                                <div class="alert alert-info">
-                                    <span class="text-sm"> {# main.css alert styles will handle text color #}
-                                        <strong>Note:</strong> Claude will analyze your dataset and automatically create a fully interactive dashboard with multiple visualizations. This process may take up to 60-90 seconds for larger datasets.
-                                    </span>
-                                </div>
-                            </div>
-                            
-                            <div class="flex justify-end">
-                                {# Use .btn class for the submit button #}
-                                {{ form.submit(class="btn", value="Generate Dashboard", id="submit-button") }}
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Processing Modal -->
-        <div id="processing-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-50">
-            {# Modal content uses bg-white which is themed by main.css #}
-            <div class="bg-white rounded-lg shadow-lg p-6 max-w-md w-full border border-border-color">
-                <h3 class="text-xl font-bold text-text-color mb-4">Generating Dashboard</h3>
-                <div class="mb-4">
-                    {# progress-container and #progress-bar are styled by main.css #}
-                    <div class="progress-container">
-                        <div id="progress-bar" style="width: 0%"></div>
-                    </div>
-                    <p id="progress-label" class="text-sm text-text-secondary mt-2">Initializing...</p>
-                </div>
-                <div class="text-text-secondary text-sm">
-                    <p class="mb-2">Claude is analyzing your data and creating a custom dashboard. This may take 60-90 seconds to complete.</p>
-                    {# steps-container and step-indicator are styled by main.css #}
-                    <div id="steps-container" class="border border-border-color rounded p-2 mt-3">
-                        <p class="text-xs text-text-tertiary mb-1">Current progress:</p>
-                        <ul class="text-xs space-y-1">
-                            <li id="step-1" class="flex items-center">
-                                <span class="step-indicator" id="step-1-indicator"></span> 
-                                <span>Preparing dataset and analyzing structure</span>
-                            </li>
-                            <li id="step-2" class="flex items-center text-text-tertiary">
-                                <span class="step-indicator" id="step-2-indicator"></span> 
-                                <span>Identifying key data relationships</span>
-                            </li>
-                            <li id="step-3" class="flex items-center text-text-tertiary">
-                                <span class="step-indicator" id="step-3-indicator"></span> 
-                                <span>Generating dashboard layout</span>
-                            </li>
-                            <li id="step-4" class="flex items-center text-text-tertiary">
-                                <span class="step-indicator" id="step-4-indicator"></span> 
-                                <span>Creating visualizations</span>
-                            </li>
-                            <li id="step-5" class="flex items-center text-text-tertiary">
-                                <span class="step-indicator" id="step-5-indicator"></span> 
-                                <span>Finalizing and saving dashboard</span>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-                {# Use .alert .alert-danger for modal error message #}
-                <div id="error-message-modal" class="mt-4 alert alert-danger error-message hidden">
-                    An error occurred. Please try again or contact support if the problem persists.
-                </div>
-            </div>
-        </div>
-
+<div class="container page-wrap">
+  <header class="page-header">
+    <div>
+      <div class="text-subtle text-sm">
+        <a href="{{ url_for('data.view', id=dataset.id) }}"><i class="fas fa-arrow-left"></i> Back to dataset</a>
+      </div>
+      <h1 class="mt-2">Generate a dashboard</h1>
+      <div class="subtitle">Claude will read the dataset schema and build an interactive dashboard.</div>
     </div>
+  </header>
+
+  <div class="layout-split">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-header is-tight">
+          <h4><i class="fas fa-database"></i> Source dataset</h4>
+        </div>
+        <div class="card-body">
+          <h4 class="truncate mb-2">{{ dataset.original_filename }}</h4>
+          <ul class="kv-list">
+            <li><span class="kv-label">Type</span><span class="kv-value">{{ dataset.file_type.upper() }}</span></li>
+            <li><span class="kv-label">Rows</span><span class="kv-value">{{ "{:,}".format(dataset.n_rows) }}</span></li>
+            <li><span class="kv-label">Columns</span><span class="kv-value">{{ dataset.n_columns }}</span></li>
+            <li><span class="kv-label">Uploaded</span><span class="kv-value">{{ dataset.uploaded_at.strftime('%b %d, %Y') }}</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="alert alert-info">
+        <strong>Tip:</strong> a specific title and description give Claude more to work with and lead to better dashboards.
+      </div>
+    </aside>
+
+    <section>
+      <div class="card">
+        <div class="card-header"><h3>Dashboard details</h3></div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('visual.generate', dataset_id=dataset.id) }}" id="dashboard-form" class="stack-lg">
+            {{ form.hidden_tag() }}
+
+            <div>
+              {{ form.title.label }}
+              {{ form.title(placeholder="e.g. Q1 sales performance") }}
+              {% for e in form.title.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+            </div>
+
+            <div>
+              {{ form.description.label }}
+              {{ form.description(rows=5, placeholder="What story should the dashboard tell? Which metrics matter? Any particular comparisons or segments?") }}
+              {% for e in form.description.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+              <div class="form-hint">Optional but strongly recommended.</div>
+            </div>
+
+            <div class="alert alert-info">
+              <i class="fas fa-clock"></i> Generation typically takes 30–90 seconds depending on dataset size.
+            </div>
+
+            <div class="row-end">
+              <a href="{{ url_for('data.view', id=dataset.id) }}" class="btn btn-secondary">Cancel</a>
+              {{ form.submit(class="btn", value="Generate dashboard") }}
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="processing-modal" class="modal-backdrop {% if not in_progress %}hidden{% endif %}">
+  <div class="modal">
+    <h3><i class="fas fa-wand-magic-sparkles" style="color:var(--primary)"></i> Generating your dashboard…</h3>
+    <p class="text-muted">Claude is analyzing your dataset and composing the visualizations.</p>
+
+    <div class="progress mt-4"><div id="progress-bar" class="progress-bar"></div></div>
+    <p id="progress-label" class="text-muted text-sm mt-2">Initializing…</p>
+
+    <ul class="step-list mt-4">
+      <li id="step-1"><span class="step-indicator"></span>Analyzing dataset</li>
+      <li id="step-2"><span class="step-indicator"></span>Identifying relationships</li>
+      <li id="step-3"><span class="step-indicator"></span>Designing layout</li>
+      <li id="step-4"><span class="step-indicator"></span>Creating visualizations</li>
+      <li id="step-5"><span class="step-indicator"></span>Finalizing</li>
+    </ul>
+
+    <div id="error-message-modal" class="alert alert-danger hidden mt-4"></div>
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-{# visual_generate.js is NOT for this page, it's for view.html #}
-{# Add specific JS for this page if needed, e.g. for handling form submission with SocketIO progress #}
 <script>
-document.addEventListener("DOMContentLoaded", function () {
-    const dashboardForm = document.getElementById('dashboard-form');
-    const processingModal = document.getElementById('processing-modal');
-    const progressBar = document.getElementById('progress-bar');
-    const progressLabel = document.getElementById('progress-label');
-    const errorMessageModal = document.getElementById('error-message-modal');
-    
-    const steps = {
-        1: { percent: 10, message: "Preparing dataset and analyzing structure", indicator: "step-1-indicator", text_el_id: "step-1" },
-        2: { percent: 30, message: "Identifying key data relationships", indicator: "step-2-indicator", text_el_id: "step-2" },
-        3: { percent: 50, message: "Generating dashboard layout", indicator: "step-3-indicator", text_el_id: "step-3" },
-        4: { percent: 70, message: "Creating visualizations", indicator: "step-4-indicator", text_el_id: "step-4" },
-        5: { percent: 90, message: "Finalizing and saving dashboard", indicator: "step-5-indicator", text_el_id: "step-5" }
-    };
-
-    function updateStepIndicator(currentPercent) {
-        for (const stepNum in steps) {
-            const step = steps[stepNum];
-            const indicatorEl = document.getElementById(step.indicator);
-            const textEl = document.getElementById(step.text_el_id);
-            if (indicatorEl && textEl) {
-                // Add 'step-active' for the current step based on percentage range
-                let isActive = false;
-                if (stepNum < Object.keys(steps).length) {
-                     const nextStepPercent = steps[parseInt(stepNum) + 1] ? steps[parseInt(stepNum) + 1].percent : 100;
-                     isActive = currentPercent >= step.percent && currentPercent < nextStepPercent;
-                } else { // Last step
-                     isActive = currentPercent >= step.percent;
-                }
-
-                if (currentPercent >= step.percent) {
-                    indicatorEl.classList.remove('bg-gray-300'); // remove explicit tailwind class if present
-                    indicatorEl.classList.add('step-completed');
-                    textEl.classList.remove('text-text-tertiary');
-                    textEl.classList.add('text-text-color'); // Or specific class for completed text
-                    if (isActive) {
-                        indicatorEl.classList.add('step-active');
-                        textEl.classList.add('active'); // Assuming .active is styled in CSS
-                    } else {
-                         indicatorEl.classList.remove('step-active');
-                         textEl.classList.remove('active');
-                    }
-                } else {
-                     indicatorEl.classList.remove('step-completed', 'step-active');
-                     // indicatorEl.classList.add('bg-gray-300'); // Not needed if default is styled by main.css
-                     textEl.classList.remove('text-text-color', 'active');
-                     textEl.classList.add('text-text-tertiary');
-                }
-            }
-        }
-    }
-
-
-    if (dashboardForm && processingModal && progressBar && progressLabel) {
-        dashboardForm.addEventListener('submit', function(event) {
-            processingModal.classList.remove('hidden');
-            progressBar.style.width = '0%';
-            progressLabel.textContent = 'Initializing...';
-            if(errorMessageModal) {
-                 errorMessageModal.classList.add('hidden');
-                 // Clear previous text if any, main.css might use :before for icon
-                 errorMessageModal.textContent = 'An error occurred. Please try again or contact support if the problem persists.';
-            }
-            updateStepIndicator(0); 
-        });
-    }
-});
+(function(){
+  const steps = [{id:'step-1',pct:10},{id:'step-2',pct:30},{id:'step-3',pct:50},{id:'step-4',pct:70},{id:'step-5',pct:90}];
+  window.dynadashOnProgress = (d) => {
+    const p = d.percent || 0;
+    steps.forEach((s, i) => {
+      const el = document.getElementById(s.id);
+      if (!el) return;
+      el.classList.toggle('step-completed', p >= s.pct);
+      el.classList.toggle('step-active', p >= s.pct && (i === steps.length - 1 || p < steps[i + 1].pct));
+    });
+  };
+  const form = document.getElementById('dashboard-form');
+  const modal = document.getElementById('processing-modal');
+  if (form && modal) form.addEventListener('submit', () => modal.classList.remove('hidden'));
+})();
 </script>
 {% endblock %}

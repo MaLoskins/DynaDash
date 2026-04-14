@@ -1,119 +1,133 @@
-$(document).ready(function() {
-  // Handle file selection
-  const dropZone = $('#drop-zone');
-  const fileInput = $('#file');
-  const fileInfo = $('#file-info');
-  const fileName = $('#file-name');
-  const removeFile = $('#remove-file');
-  const previewBtn = $('#preview-btn');
-  const previewContainer = $('#preview-container');
-  const previewContent = $('#preview-content');
-  const processingModal = $('#processing-modal');
-  const progressBar = $('#progress-bar');
-  const progressLabel = $('#progress-label');
+// Upload page: drag-drop, preview, processing modal. Vanilla JS.
+(function () {
+  'use strict';
 
-  fileInput.on('change', function() {
-    if (fileInput[0].files.length > 0) {
-      const file = fileInput[0].files[0];
-      fileName.text(file.name);
-      fileInfo.removeClass('hidden');
-      previewBtn.removeClass('hidden');
-    } else {
-      fileInfo.addClass('hidden');
-      previewBtn.addClass('hidden');
-      previewContainer.addClass('hidden');
+  const $ = (s) => document.querySelector(s);
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const dropZone = $('#drop-zone');
+    const fileInput = $('#file');
+    const fileInfo = $('#file-info');
+    const fileName = $('#file-name');
+    const removeBtn = $('#remove-file');
+    const previewBtn = $('#preview-btn');
+    const previewBox = $('#preview-container');
+    const previewContent = $('#preview-content');
+    const form = $('#upload-form');
+    const modal = $('#processing-modal');
+
+    function setFile(file) {
+      if (!file) {
+        fileInfo.classList.add('hidden');
+        previewBtn.classList.add('hidden');
+        previewBox.classList.add('hidden');
+        return;
+      }
+      fileName.textContent = file.name;
+      fileInfo.classList.remove('hidden');
+      previewBtn.classList.remove('hidden');
     }
-  });
 
-  // Handle drag & drop
-  dropZone.on('dragover', function(e) {
-    e.preventDefault();
-    dropZone.addClass('border-blue-500');
-  });
-
-  dropZone.on('dragleave', function() {
-    dropZone.removeClass('border-blue-500');
-  });
-
-  dropZone.on('drop', function(e) {
-    e.preventDefault();
-    dropZone.removeClass('border-blue-500');
-    const files = e.originalEvent.dataTransfer.files;
-    if (files.length > 0) {
-      fileInput[0].files = files;
-      fileName.text(files[0].name);
-      fileInfo.removeClass('hidden');
-      previewBtn.removeClass('hidden');
-    }
-  });
-
-  // Remove selected file
-  removeFile.on('click', function() {
-    fileInput.val('');
-    fileInfo.addClass('hidden');
-    previewBtn.addClass('hidden');
-    previewContainer.addClass('hidden');
-  });
-
-  // Preview selected file
-  previewBtn.on('click', function() {
-    if (fileInput[0].files.length > 0) {
-      const file = fileInput[0].files[0];
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        let content = e.target.result;
-        let html = '';
-
-        if (file.name.endsWith('.csv')) {
-          // Parse CSV
-          const rows = content.split('\n');
-          html = '<table class="min-w-full divide-y divide-gray-200">';
-          rows.slice(0, 10).forEach((row, rowIndex) => {
-            const cells = row.split(',');
-            html += '<tr>';
-            cells.forEach((cell, cellIndex) => {
-              if (rowIndex === 0) {
-                html += `<th class="px-3 py-2 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">${cell}</th>`;
-              } else {
-                html += `<td class="px-3 py-2 whitespace-nowrap text-sm text-gray-500">${cell}</td>`;
-              }
-            });
-            html += '</tr>';
-          });
-          html += '</table>';
-        } else if (file.name.endsWith('.json')) {
-          // Parse JSON
-          try {
-            const data = JSON.parse(content);
-            html = '<pre class="text-sm text-gray-700">' + JSON.stringify(data, null, 2) + '</pre>';
-          } catch (err) {
-            html = '<div class="text-red-500">Invalid JSON file</div>';
-          }
+    if (dropZone) {
+      dropZone.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        fileInput.click();
+      });
+      ['dragover', 'dragenter'].forEach((ev) =>
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('is-dragover');
+        })
+      );
+      ['dragleave', 'drop'].forEach((ev) =>
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('is-dragover');
+        })
+      );
+      dropZone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) {
+          fileInput.files = files;
+          setFile(files[0]);
         }
+      });
+    }
 
-        previewContent.html(html);
-        previewContainer.removeClass('hidden');
-      };
-      reader.readAsText(file);
+    if (fileInput) {
+      fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+    }
+    if (removeBtn) {
+      removeBtn.addEventListener('click', () => {
+        fileInput.value = '';
+        setFile(null);
+      });
+    }
+
+    if (previewBtn) {
+      previewBtn.addEventListener('click', () => {
+        const file = fileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const text = e.target.result;
+          if (file.name.toLowerCase().endsWith('.csv')) {
+            previewContent.innerHTML = renderCsv(text);
+          } else if (file.name.toLowerCase().endsWith('.json')) {
+            try {
+              const data = JSON.parse(text);
+              previewContent.innerHTML =
+                '<pre style="margin:0;white-space:pre-wrap;font-size:0.85rem;">' +
+                escapeHtml(JSON.stringify(data, null, 2).slice(0, 4000)) +
+                '</pre>';
+            } catch (err) {
+              previewContent.innerHTML =
+                '<div class="alert alert-danger">Invalid JSON</div>';
+            }
+          }
+          previewBox.classList.remove('hidden');
+        };
+        reader.readAsText(file.slice(0, 200 * 1024));
+      });
+    }
+
+    if (form) {
+      form.addEventListener('submit', () => {
+        if (modal) modal.classList.remove('hidden');
+      });
     }
   });
 
-  // Handle form submission and show processing modal
-  $('#upload-form').on('submit', function() {
-    processingModal.removeClass('hidden');
-    const socket = io();
-    socket.on('progress_update', function(data) {
-      progressBar.css('width', data.percent + '%');
-      progressLabel.text(data.message);
+  function renderCsv(text) {
+    const rows = text.split(/\r?\n/).slice(0, 10).filter(Boolean);
+    let html = '<div class="table-wrap"><table><thead><tr>';
+    const header = splitCsvRow(rows[0] || '');
+    header.forEach((h) => (html += '<th>' + escapeHtml(h) + '</th>'));
+    html += '</tr></thead><tbody>';
+    rows.slice(1).forEach((r) => {
+      html += '<tr>';
+      splitCsvRow(r).forEach((c) => (html += '<td>' + escapeHtml(c) + '</td>'));
+      html += '</tr>';
     });
-    socket.on('processing_complete', function() {
-      progressBar.css('width', '100%');
-      progressLabel.text('Processing complete!');
-      // Server-side will redirect automatically
-    });
-    socket.on('processing_error', function(data) {
-      processingModal.addClass('hidden');
-      alert('Error: ' + data.message);
-    });
-  });
-});
+    return html + '</tbody></table></div>';
+  }
+
+  function splitCsvRow(row) {
+    const out = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i];
+      if (ch === '"') { inQ = !inQ; continue; }
+      if (ch === ',' && !inQ) { out.push(cur); cur = ''; continue; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]);
+  }
+})();
