@@ -19,7 +19,7 @@ class Config:
     
     # Anthropic Claude API settings
     ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
-    ANTHROPIC_MODEL_NAME = os.getenv('ANTHROPIC_MODEL_NAME', 'claude-sonnet-4-6')
+    ANTHROPIC_MODEL_NAME = os.getenv('ANTHROPIC_MODEL_NAME', 'claude-sonnet-5')
 
     # Socket.IO settings
     SOCKETIO_ASYNC_MODE = 'threading'

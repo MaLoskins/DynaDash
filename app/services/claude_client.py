@@ -23,11 +23,10 @@ class ClaudeClient:
     def __init__(self):
         self.client = None
         self.api_key = None
-        self.model_name = 'claude-sonnet-4-6'
+        self.model_name = 'claude-sonnet-5'
         self.max_retries = 3
         self.retry_delay = 5
         self.max_tokens = 15000
-        self.temperature = 0.7
 
     def init_app(self, app):
         self.api_key = app.config.get('ANTHROPIC_API_KEY')
@@ -95,7 +94,6 @@ class ClaudeClient:
                 resp = client.messages.create(
                     model=self.model_name,
                     max_tokens=self.max_tokens,
-                    temperature=self.temperature,
                     system=_SYSTEM,
                     messages=[{"role": "user", "content": prompt}],
                 )

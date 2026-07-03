@@ -1,513 +1,175 @@
-# 🚀 DynaDash
+# DynaDash
 
-<p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-blue.svg" alt="Version 1.0.0">
-  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License MIT">
-  <img src="https://img.shields.io/badge/python-3.8+-yellow.svg" alt="Python 3.8+">
-  <img src="https://img.shields.io/badge/flask-2.0+-red.svg" alt="Flask 2.0+">
-  <img src="https://img.shields.io/badge/claude-API-purple.svg" alt="Claude API">
-</p>
+A web app for turning datasets into interactive dashboards. Upload a CSV or JSON file, and Claude generates a self-contained HTML/JavaScript dashboard from it. You can keep dashboards private, browse them in a gallery, and share individual ones with other users.
 
-<p align="center">
-  <b>A web-based data-analytics platform powered by Claude AI</b>
-</p>
+Built with Flask, SQLite, and the Anthropic Claude API.
 
-<p align="center">
-  <i>Upload private datasets • Generate AI-powered visualizations • Share insights • Analyze data with ease</i>
-</p>
+## How it works
 
-## ⚡ Quick Start
+1. You upload a CSV or JSON file. The backend validates it, stores it, and records some metadata (row/column counts, file type).
+2. When you ask for a dashboard, the app sends Claude a **schema summary** of your data — column names, types, and lightweight stats from a row sample. The raw dataset never leaves the server.
+3. Claude returns a complete HTML document that reads the data from a `window.dynadashData` variable and renders it with Chart.js.
+4. The app injects your actual data into the template at view time and renders it in a sandboxed iframe.
 
-### Prerequisites
+Processing progress is pushed to the browser over WebSockets (Socket.IO), so uploads and generation show live status.
+
+## Requirements
 
 - Python 3.8+
-- pip
-- Git
-- Anthropic API key (for Claude)
+- An Anthropic API key
 
-### Setup & Installation
+## Setup
 
-1. **Clone the repository**
+Clone and enter the project:
 
 ```bash
 git clone https://github.com/MaLoskins/DynaDash.git
 cd DynaDash
 ```
 
-2. **Create and activate a virtual environment**
+Create a virtual environment and install dependencies:
 
 ```bash
-# For Windows
 python -m venv venv
+# Windows
 venv\Scripts\activate
-
-# For macOS/Linux
-python -m venv venv
+# macOS / Linux
 source venv/bin/activate
-```
 
-3. **Install dependencies**
-
-```bash
 pip install -r requirements.txt
 ```
 
-4. **Configure environment variables**
-
-Create a `.env` file based on the provided `.env.example`:
+Create a `.env` file (copy the example and edit it):
 
 ```bash
 cp .env.example .env
 ```
 
-Edit the `.env` file with your settings, especially your Anthropic API key (For the purposes of submission a preloaded key is provided in the submitted `.env` and `.env.example`):
+At minimum, set your API key:
 
 ```ini
-# Flask settings
 FLASK_APP=run.py
 FLASK_ENV=development
-SECRET_KEY=your_secret_key_here_change_in_production
+SECRET_KEY=change-me
 
-# Database settings
 DYNA_SQLITE_PATH=sqlite:///dynadash.db
 
-# Server settings
 HOST=127.0.0.1
 PORT=5000
 
-# Anthropic Claude API settings
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
+ANTHROPIC_API_KEY=your_key_here
+ANTHROPIC_MODEL_NAME=claude-sonnet-5
 ```
 
-5. **Initialize the database**
+Create the database:
 
 ```bash
-flask db init
+flask db upgrade
+```
+
+If the `migrations/versions/` folder is empty (fresh checkout), generate the initial migration first:
+
+```bash
+mkdir -p migrations/versions
 flask db migrate -m "Initial migration"
 flask db upgrade
 ```
 
-6. **Run the application**
+Run it:
 
 ```bash
-# Option 1
-flask run
-
-# Option 2
 python run.py
 ```
 
-7. **Access the application**
+Then open http://127.0.0.1:5000.
 
-Open your browser and navigate to http://127.0.0.1:5000
+## Usage
 
-## 📋 Table of Contents
+- **Register / log in** from the homepage.
+- **Upload** a CSV or JSON file. You'll see a preview and a progress bar while it's processed.
+- **Generate a dashboard** from any of your datasets — give it a title and description, and Claude builds it. You're redirected to the result when it's done.
+- **View** dashboards in full detail, switch to fullscreen, or download the HTML for offline use.
+- **Share** a dashboard with another user; it shows up in their "Shared With Me" list. Sharing is per-object and can be revoked.
 
-- [Overview](#-overview)
-- [Key Features](#-key-features)
-- [Architecture](#-architecture)
-- [Database Schema](#-database-schema)
-- [Screenshots](#-screenshots)
-- [Usage Guide](#-usage-guide)
-- [API Documentation](#-api-documentation)
-- [Technology Stack](#-technology-stack)
-- [Project Structure](#-project-structure)
-- [Troubleshooting](#-troubleshooting)
-- [License](#-license)
-- [Team](#-team)
+## Data model
 
-## 🔍 Overview
+Four tables:
 
-DynaDash ("Dynamic Dashboard") is an intelligent data visualization platform that combines the power of Claude AI with intuitive web interfaces. It allows users to upload datasets, automatically generate insightful visualizations, organize them in a personal gallery, and selectively share with collaborators.
-
-<p align="center">
-  <img src="https://via.placeholder.com/800x400?text=DynaDash+Overview+Diagram" alt="DynaDash Overview">
-</p>
-
-## ✨ Key Features
-
-<table>
-  <tr>
-    <td width="33%">
-      <h3 align="center">🔐 User Authentication</h3>
-      <ul>
-        <li>Secure registration and login</li>
-        <li>Password management</li>
-        <li>Session management</li>
-      </ul>
-    </td>
-    <td width="33%">
-      <h3 align="center">📊 Dataset Management</h3>
-      <ul>
-        <li>Upload CSV and JSON files</li>
-        <li>Preview data content</li>
-        <li>Manage private datasets</li>
-      </ul>
-    </td>
-    <td width="33%">
-      <h3 align="center">🤖 AI-Powered Visualization</h3>
-      <ul>
-        <li>Claude API integration</li>
-        <li>Smart chart selection</li>
-        <li>Automated insights detection</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="33%">
-      <h3 align="center">⚡ Real-time Updates</h3>
-      <ul>
-        <li>Processing status tracking</li>
-        <li>WebSockets (Socket.IO)</li>
-        <li>Live dashboard updates</li>
-      </ul>
-    </td>
-    <td width="33%">
-      <h3 align="center">🔄 Gallery & Sharing</h3>
-      <ul>
-        <li>Personal visualization gallery</li>
-        <li>Selective sharing with users</li>
-        <li>Permission management</li>
-      </ul>
-    </td>
-    <td width="33%">
-      <h3 align="center">📱 Responsive Design</h3>
-      <ul>
-        <li>Mobile-friendly interface</li>
-        <li>Interactive dashboards</li>
-        <li>Fullscreen visualization mode</li>
-      </ul>
-    </td>
-  </tr>
-</table>
-
-## 🏗 Architecture
-
-DynaDash follows a modern web application architecture with a Python Flask backend, SQLite database, and browser-based frontend using Tailwind CSS and JavaScript.
-
-<p align="center">
-  <img src="https://via.placeholder.com/800x500?text=DynaDash+Architecture+Diagram" alt="DynaDash Architecture">
-</p>
-
-### Workflow
-
-1. **Data Upload**: Users upload CSV or JSON data files through the web interface
-2. **Processing**: The backend validates and processes the data
-3. **Claude AI Analysis**: The Anthropic Claude API analyzes the data and generates visualizations
-4. **Dashboard Creation**: Interactive HTML/JS dashboards are created and stored
-5. **Gallery Management**: Users can view, organize, and share their visualizations
-6. **Collaboration**: Selected visualizations can be shared with other platform users
-
-```mermaid
-graph TD
-    %% Authentication flow
-    A[User Registers/Logs In] --> B[Dashboard Home]
-    
-    %% Dataset flow
-    B --> C1[Upload CSV/JSON Dataset]
-    C1 --> D[DataProcessor Service]
-    D -- Real-time progress via Socket.IO --> B
-    D -- Saves metadata --> E[(SQLite Database)]
-    D -- Saves file --> F[File System]
-    
-    %% Dashboard generation flow
-    B --> G[View Datasets]
-    G --> H[Select Dataset]
-    H --> I[Generate Dashboard]
-    I -- Dataset metadata + User prompts --> J[Claude Client Service]
-    J -- Real-time progress via Socket.IO --> I
-    J -- API Request --> K[Anthropic Claude API]
-    K -- Returns HTML Template --> J
-    J -- Saves template --> E
-    
-    %% Dashboard viewing flow
-    B --> L[View My Dashboards]
-    L --> M[Select Dashboard]
-    M -- Load template from DB --> N[View Route]
-    N -- Fetch dataset from disk --> N
-    N -- Inject JSON data into template --> O[Render in iframe]
-    O --> P{User Actions}
-    P -- Toggle --> Q[Fullscreen Mode]
-    P -- Download --> R[HTML Export]
-    P -- Share --> S[Share Dashboard]
-    
-    %% Sharing functionality
-    S -- Create Share Record --> E
-    S --> T[Other User's Dashboard List]
-    T --> M
-    
-
-    
-    style O fill:#c6c,stroke:#333,stroke-width:2px
-    style K fill:#77b,stroke:#229,stroke-width:2px
-```
-
-## 📊 Database Schema
-
-The database schema below illustrates how the data is organized and related within the DynaDash application:
+- **User** — accounts and credentials.
+- **Dataset** — an uploaded file and its metadata, owned by a user.
+- **Visualisation** — a generated dashboard, belonging to a dataset.
+- **Share** — a grant of access from one user to another for a specific dataset or visualisation.
 
 ```mermaid
 erDiagram
-    User {
-        int id PK
-        string name
-        string email UK
-        string password_hash
-        datetime created_at
-    }
-    
-    Dataset {
-        int id PK
-        int user_id FK
-        string filename
-        string original_filename
-        string file_path
-        string file_type
-        int n_rows
-        int n_columns
-        boolean is_public
-        datetime uploaded_at
-    }
-    
-    Visualisation {
-        int id PK
-        int dataset_id FK
-        string title
-        string description
-        text spec
-        datetime created_at
-    }
-    
-    Share {
-        int id PK
-        int owner_id FK
-        int target_id FK
-        string object_type
-        int object_id
-        datetime granted_at
-    }
-    
-    User ||--o{ Dataset : "owns"
-    Dataset ||--o{ Visualisation : "has"
-    User ||--o{ Share : "shares as owner"
-    User ||--o{ Share : "receives as target"
+    User ||--o{ Dataset : owns
+    Dataset ||--o{ Visualisation : has
+    User ||--o{ Share : "grants / receives"
 ```
 
-This diagram shows the four main entities in the system and their relationships:
+## API
 
-- **User**: Represents application users with authentication details
-- **Dataset**: Contains uploaded data files and their metadata
-- **Visualisation**: Stores AI-generated visualizations created from datasets
-- **Share**: Manages access permissions between users for datasets and visualizations
-
-The relationships include:
-- One user can own many datasets (one-to-many)
-- One dataset can have many visualizations (one-to-many)
-- Users can share objects with other users through the Share entity
-- The Share table tracks both the owner and the target user of each sharing action
-
-## 📸 Screenshots
-
-<details>
-<summary>Click to view application screenshots</summary>
-
-### Welcome Page
-<p align="center">
-  <img src="https://via.placeholder.com/800x450?text=DynaDash+Welcome+Page" alt="Welcome Page">
-</p>
-
-### User Dashboard
-<p align="center">
-  <img src="https://via.placeholder.com/800x450?text=User+Dashboard" alt="User Dashboard">
-</p>
-
-### Upload Interface
-<p align="center">
-  <img src="https://via.placeholder.com/800x450?text=Upload+Interface" alt="Upload Interface">
-</p>
-
-### Visualization Gallery
-<p align="center">
-  <img src="https://via.placeholder.com/800x450?text=Visualization+Gallery" alt="Visualization Gallery">
-</p>
-
-### Generated Dashboard Example
-<p align="center">
-  <img src="https://via.placeholder.com/800x450?text=Generated+Dashboard+Example" alt="Generated Dashboard">
-</p>
-
-</details>
-
-## 📚 Usage Guide
-
-### Creating an Account
-
-1. Visit the homepage and click "Register"
-2. Fill in your name, email, and password
-3. Submit the form to create your account
-4. Log in with your new credentials
-
-### Uploading a Dataset
-
-1. Navigate to the "Upload" page from the main menu
-2. Drag and drop a CSV or JSON file, or click to select a file
-3. Preview the data and click "Upload"
-4. Wait for the processing to complete
-
-### Generating Visualizations
-
-1. Go to "My Datasets" and select the dataset you want to visualize
-2. Click "Generate Visualization"
-3. Provide a title and description for your dashboard
-4. Click "Generate" and wait for Claude AI to create your dashboard
-5. Once complete, you'll be redirected to view your new dashboard
-
-### Managing and Sharing Visualizations
-
-1. Browse your visualizations in the "My Dashboards" page
-2. Click on any visualization to view it
-3. Use the "Share" button to grant access to other users
-4. Select users to share with and confirm
-5. Shared users will see your visualizations in their "Shared With Me" section
-
-### Viewing and Interacting with Dashboards
-
-1. Click on any dashboard to view it in full detail
-2. Use interactive controls to filter and explore the data
-3. Switch to fullscreen mode for presentations
-4. Download the HTML dashboard for offline viewing or sharing
-
-## 🔌 API Documentation
-
-DynaDash provides a RESTful API for programmatic access to your data and visualizations.
-
-<details>
-<summary>Click to view API endpoints</summary>
-
-### Authentication
+A small REST API is available for programmatic access:
 
 ```
+POST /api/v1/register
 POST /api/v1/login
 POST /api/v1/logout
-POST /api/v1/register
 GET  /api/v1/user
 GET  /api/v1/users
-```
 
-### Visualizations
-
-```
 GET  /api/v1/visualisations
 GET  /api/v1/shared-visualisations
 GET  /api/v1/visualisations/<id>
 ```
 
-</details>
+## Tech stack
 
-## 🔧 Technology Stack
+- **Backend**: Flask, SQLAlchemy, Flask-Login, Flask-Migrate, Flask-SocketIO, Flask-WTF
+- **Frontend**: Jinja templates, Tailwind CSS, vanilla JS, Socket.IO client, Chart.js
+- **Database**: SQLite (via Alembic migrations)
+- **AI**: Anthropic Claude API
 
-### Backend
-- **Flask**: Web framework
-- **SQLAlchemy**: ORM for database operations
-- **Flask-SocketIO**: Real-time communication
-- **Flask-Login**: User authentication
-- **Flask-Migrate**: Database migrations
-- **Flask-WTF**: Form handling and validation
-
-### Frontend
-- **HTML/CSS/JavaScript**: Base web technologies
-- **Tailwind CSS**: Styling and UI components
-- **jQuery**: DOM manipulation and AJAX
-- **Socket.IO**: Client-side WebSocket communication
-- **Chart.js/D3.js**: Visualization libraries
-
-### Database
-- **SQLite**: Lightweight SQL database
-- **Alembic**: Database migration engine
-
-### External Services
-- **Anthropic Claude API**: AI model for data analysis and visualization generation
-
-## 📂 Project Structure
+## Project layout
 
 ```
 DynaDash/
-├── app/                    # Application package
-│   ├── blueprints/         # Flask blueprints
-│   │   ├── auth/           # Authentication routes
-│   │   ├── data/           # Dataset management routes
-│   │   └── visual/         # Visualization routes
-│   ├── models.py           # Database models
-│   ├── services/           # Service classes
-│   │   ├── claude_client.py # Anthropic Claude API client
-│   │   └── data_processor.py # Dataset processing service
-│   ├── static/             # Static files (CSS, JS, images)
-│   ├── templates/          # Jinja2 templates
-│   ├── __init__.py         # Application factory
-│   ├── cli.py              # CLI commands
-│   └── errors.py           # Error handlers
-├── migrations/             # Database migrations
-├── tests/                  # Test suite
-│   ├── unit/               # Unit tests
-│   └── integration/        # Integration tests
-├── uploads/                # Uploaded datasets
-├── .env.example            # Example environment variables
-├── .gitignore              # Git ignore file
-├── config.py               # Application configuration
-├── requirements.txt        # Python dependencies
-├── run.py                  # Application entry point
-└── README.md               # Project documentation
+├── app/
+│   ├── blueprints/          # auth, data, and visual routes
+│   ├── services/
+│   │   ├── claude_client.py     # talks to the Claude API
+│   │   └── data_processor.py    # validates and stores uploads
+│   ├── models.py
+│   ├── templates/
+│   ├── static/
+│   └── __init__.py          # app factory
+├── migrations/
+├── tests/
+├── uploads/                 # uploaded datasets
+├── config.py
+├── requirements.txt
+└── run.py
 ```
 
-## ❓ Troubleshooting
+## Troubleshooting
 
-<details>
-<summary>Common Issues and Solutions</summary>
+**`ModuleNotFoundError: No module named 'flask'`** — activate your virtual environment before installing or running.
 
-### Installation Problems
+**Database migration errors** — delete `migrations/versions/*` (or the whole `migrations/` folder), then re-run `flask db init` (if needed), `flask db migrate`, and `flask db upgrade`.
 
-**Issue**: `ModuleNotFoundError: No module named 'flask'`  
-**Solution**: Ensure you've activated your virtual environment and installed requirements:
-```bash
-source venv/bin/activate  # or venv\Scripts\activate on Windows
-pip install -r requirements.txt
-```
+**Claude API errors** — check that `ANTHROPIC_API_KEY` is set in `.env` and that the key is valid. Note that Sonnet 5 rejects `temperature`/`top_p`/`top_k`; don't add them to the API call.
 
-**Issue**: Database migration errors  
-**Solution**: Reset migrations and initialize again:
-```bash
-rm -rf migrations
-flask db init
-flask db migrate -m "Initial migration"
-flask db upgrade
-```
+**File upload errors** — make sure the `uploads/` directory exists and is writable.
 
-### Runtime Errors
+**Socket.IO won't connect** — check for an ad-blocker or proxy interfering with WebSocket connections.
 
-**Issue**: Claude API errors  
-**Solution**: Verify your API key in the `.env` file and check your API usage limits.
+## Team
 
-**Issue**: File upload errors  
-**Solution**: Check that the `uploads` directory exists and has proper write permissions.
+- **Matthew Haskins** — Claude integration & chart renderer
+- **Leo Chen** — DB model & SQLite ops
+- **Jonas Liu** — REST API & endpoints
+- **Ziyue Xu** — security & API gateway
 
-**Issue**: Socket.IO connection issues  
-**Solution**: Ensure you're not using an ad-blocker that might be blocking WebSocket connections.
+## License
 
-</details>
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 👥 Team
-
-DynaDash was created by:
-
-- **Matthew Haskins** - Claude integration & chart renderer
-- **Leo Chen** - DB model & SQLite ops
-- **Jonas Liu** - REST API & develop endpoints
-- **Ziyue Xu** - Security & API gateway
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Made%20with%20%E2%9D%A4%EF%B8%8F%20using-Claude%20AI-5145CD" alt="Made with Claude AI">
-</p>
+MIT. See [LICENSE](LICENSE).
